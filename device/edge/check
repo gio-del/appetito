@@ -3,7 +3,8 @@
 # errors of shellcheck on every shell script, node --check on JavaScript, jq on JSON, the issue shape
 # lint (violations are only printed: hs-monitor turns them into issues), then every
 # device/edge/tests/*.sh. No network. Exit 1 with the list of failures.
-# Usage (from anywhere): device/edge/check [--fast|--changed] [FILE...]
+# The tests run HS_CHECK_JOBS at a time (default 4, 1 = in sequence, issue 631); the last line carries the duration.
+# Usage (from anywhere): device/edge/check [--fast|--changed|--tests] [FILE...]   (--tests: only the tests)
 #   (--changed also reads device/edge/check-map: file pattern -> tests that depend on it without naming it)
 #   --fast  skip the tests; --changed  run only the tests whose text names one of the files (FILE... or,
 #   without them, staged + uncommitted files): git pre-commit hook (issue 355); FILE...  check only these files (repo-relative)
@@ -18,7 +19,39 @@ unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX # set by git hooks, they w
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 fails=0
+serial=""
+START=$(date +%s)
 fail() { echo "FAIL $1"; [ -s "$T/out" ] && sed 's/^/    /' "$T/out" | head -20; fails=$((fails + 1)); }
+
+# Every test runs with HS_CHECK_JOBS jobs at once (4; 1 = one after the other), issue 631: each one writes its output to
+# $T/t/NAME.out and its exit status to NAME.rc; the failures are then printed in alphabetical order, as in a serial run.
+# HS_CHECK_TESTS (default device/edge/tests) is the folder of tests, for the test of this script.
+run_tests() {
+	mkdir -p "$T/t"
+	ls "${HS_CHECK_TESTS:-device/edge/tests}"/*.sh 2> /dev/null | xargs -P "${HS_CHECK_JOBS:-4}" -I{} sh -c \
+		'n=$(basename "$1"); sh "$1" > "$2/t/$n.out" 2>&1; echo $? > "$2/t/$n.rc"' _ {} "$T"
+	for rc in "$T"/t/*.rc; do
+		[ -f "$rc" ] || continue
+		[ "$(cat "$rc")" = 0 ] && continue
+		n=$(basename "$rc" .rc)
+		grep -i 'fail' "$T/t/$n.out" > "$T/out" || : > "$T/out"
+		fail "test ${HS_CHECK_TESTS:-device/edge/tests}/${n%.out}"
+		serial="$serial ${HS_CHECK_TESTS:-device/edge/tests}/${n%.out}"
+	done
+	# A test that fails here but passes alone shares a port or a folder with another one: it has to be fixed.
+	for t in $serial; do
+		[ "${HS_CHECK_JOBS:-4}" != 1 ] || break
+		if sh "$t" > "$T/out" 2>&1; then echo "    nota: $t passa da solo, fallisce in parallelo (porta o cartella condivisa con un altro test? va corretto)"; fi
+	done
+}
+
+if [ "${1:-}" = --tests ]; then # only the tests (the test of this script uses it)
+	shift
+	run_tests
+	[ "$fails" -eq 0 ] && { echo "check ok (solo test, $(($(date +%s) - START))s)"; exit 0; }
+	echo "check failed: $fails ($(($(date +%s) - START))s)"
+	exit 1
+fi
 
 if [ $# -gt 0 ]; then printf '%s\n' "$@"; else git ls-files -co --exclude-standard; fi | while IFS= read -r f; do
 	[ -f "$f" ] || continue
@@ -71,9 +104,7 @@ else
 fi
 
 if [ -z "$FAST" ]; then
-	for t in device/edge/tests/*.sh; do
-		sh "$t" > "$T/out" 2>&1 || { grep -i 'fail' "$T/out" > "$T/out.f" && mv "$T/out.f" "$T/out"; fail "test $t"; }
-	done
+	run_tests
 fi
 
 if [ -n "$CHANGED" ]; then
@@ -96,6 +127,7 @@ if [ -n "$CHANGED" ]; then
 fi
 
 n=$(wc -l < "$T/files")
-[ "$fails" -eq 0 ] && { echo "check ok ($n file${FAST:+, test solo dei file toccati})"; exit 0; }
-echo "check failed: $fails"
+d=$(($(date +%s) - START))
+[ "$fails" -eq 0 ] && { echo "check ok ($n file${FAST:+, test solo dei file toccati}, ${d}s)"; exit 0; }
+echo "check failed: $fails (${d}s)"
 exit 1

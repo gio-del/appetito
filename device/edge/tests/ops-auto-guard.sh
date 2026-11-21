@@ -18,5 +18,7 @@ check "inside issues/: silent" "$(g /h/home-server/issues/open/1-x.md)" none
 check "inside ops-auto: silent" "$(HS_OPS_AUTO=1 g /h/home-server/a.sh)" none
 kill $p; wait $p 2>/dev/null || true
 check "run gone (dead pid): silent" "$(g /h/home-server/a.sh)" none
+check "prompt: dedicated tools instead of cat/grep/sed/printf (issue 641)" "$(grep -c 'not `ls`/`cat`/`grep`/`sed -n`/`head`/`tail`; no `printf`/`echo`' "$R/device/edge/debian/ops-auto-prompt.md")" 1
+check "prompt: no grep -n/sed -n suggestion (issue 641)" "$(grep -c "sed -n 'A,Bp'" "$R/device/edge/debian/ops-auto-prompt.md")" 0
 check "prompt: edit with Edit/Write rule (issue 523)" "$(grep -c 'Edit/Write tools, never `perl -pi`, `sed -i`' "$R/device/edge/debian/ops-auto-prompt.md")" 1
 exit $fail

@@ -337,6 +337,8 @@ function renderGates(st) {
     tile('layers', 'Per giro', `fino a ${g.perRun} issue`, 'info', 'Quante issue al massimo in un giro (pagina Impostazioni)'),
     tile('bug', 'Errori', c.errorsBlocked ? `${c.errorsBlocked} aspettano te` : c.errors ? 'li sistema lui' : 'nessuno', c.errors ? 'bad' : 'ok',
       `Errori rilevati dal controllo automatico: ${c.errors} aperti, ${c.errorsBlocked} aspettano te`, c.errors),
+    ...(c.systemBlocks ? [tile('bug', 'Blocchi del sistema', `${c.systemBlocks} da correggere`, 'info',
+      'Issue dei Project ferme per un limite del server (non per te): la issue di sistema aperta le sblocca da sola alla chiusura', c.systemBlocks)] : []),
     tile('sparkle', 'Da riordinare', c.lint ? 'issue con forma sbagliata' : 'tutto in ordine', c.lint ? 'info' : 'ok',
       'Issue scritte in un modo che il lavoro automatico non vede: le riordina lui', c.lint));
   $('#au-limits').replaceChildren(

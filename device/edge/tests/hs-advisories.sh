@@ -126,10 +126,13 @@ cat > "$t/adv" <<'J'
 J
 device/edge/debian/hs-monitor --advisories-test "$t/adv" 2000000000000 > "$t/mon"
 cat > "$t/mwant" <<'W'
-[{"fp":"advisory-ghsa-c2fg-2345-wxrv-bitwarden-cli","blocked":""},{"fp":"advisory-debian-cve-2026-1-caddy","blocked":""},{"fp":"advisory-cve-2026-2-radicale","blocked":"user (avviso senza versione corretta)"},{"fp":"advisory-cve-2026-22-caddy","blocked":"user (avviso senza versione corretta)"},{"fp":"advisory-go-2026-4-stdlib","blocked":""},{"fp":"advisory-ghsa-2345-6789-cfgh-github.com-adguardteam-adguardhome","blocked":""},{"fp":"eol-nodejs-22","blocked":""},{"fp":"eol-go-1.22","blocked":""}]
+[{"fp":"advisory-ghsa-c2fg-2345-wxrv-bitwarden-cli","blocked":""},{"fp":"advisory-debian-cve-2026-1-caddy","blocked":""},{"fp":"advisory-cve-2026-2-radicale","blocked":""},{"fp":"advisory-cve-2026-22-caddy","blocked":""},{"fp":"advisory-go-2026-4-stdlib","blocked":""},{"fp":"advisory-ghsa-2345-6789-cfgh-github.com-adguardteam-adguardhome","blocked":""},{"fp":"eol-nodejs-22","blocked":""},{"fp":"eol-go-1.22","blocked":""}]
 ["bw-cli","adguardhome"]
 W
 head -2 "$t/mon" | diff -u "$t/mwant" - || { echo "FAIL: hs-monitor advisories"; exit 1; }
+# issue 665: no fix = wait (Not before), never the owner
+grep -q 'Not before' "$t/mon" || { echo "FAIL: advisory without fix lacks the Not before wait"; exit 1; }
+! grep -q '(HITL) Decidi se accettare' "$t/mon" || { echo "FAIL: advisory without fix asks the owner"; exit 1; }
 grep -q 'rm -rf' "$t/mon" && { echo "FAIL: injected id reached an issue"; exit 1; }
 grep -q '.hs-tools' "$t/mon" || { echo "FAIL: Go stdlib advisory without its upgrade path"; exit 1; }
 grep -q 'CVE-2026-20\|CVE-2026-21' "$t/mon" && { echo "FAIL: accepted-package advisory opened an issue"; exit 1; }

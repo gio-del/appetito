@@ -36,5 +36,8 @@ out=$(ISSUES_REPO=$t node "$J" --new 'Nuova cosa' --parent 001 --labels 'Ops, x'
 f 009-nuova-cosa 'Status: todo'; f 009-nuova-cosa 'Blocked on: -'; f 009-nuova-cosa 'Parent: 001'; f 009-nuova-cosa 'Labels: ops, x'
 ISSUES_REPO=$t node "$J" --new 'Altra' --status maybe 2>/dev/null && fail "issues-new took a bad Status"
 ISSUES_REPO=$t node "$J" --new 'Altra' --parent 077 2>/dev/null && fail "issues-new took a missing Parent"
+ISSUES_REPO=$t node "$J" --new 'Chiede' --blocked-on user --owner-kind scelta >/dev/null 2>&1 || fail "issues-new --owner-kind"
+grep -q '^Owner-kind: scelta$' "$t"/issues/open/010-chiede.md || fail "Owner-kind not written"
+ISSUES_REPO=$t node "$J" --new 'Storta' --owner-kind boh 2>/dev/null && fail "issues-new took a bad Owner-kind"
 [ "$(node "$J" --lint "$t" | jq -r '[.[] | select(.id == "009")] | length')" = 0 ] || fail "issues-new file fails lint"
 echo "ok: issues-autofix"

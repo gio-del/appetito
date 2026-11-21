@@ -76,4 +76,6 @@ fi
 install -d -m 2750 -o tracker -g brain /var/lib/brain-answers
 # Brain's part of the digest mail (issue 414): brain writes settings.json and part.json, mail-digest (root) validates them.
 install -d -m 755 -o brain -g brain /var/lib/brain-digest
+# Structured status of brain-sort for the ops worker (issue 662): fixed fields only, no text from the vault or the logs.
+install -d -m 755 -o brain -g brain /var/lib/brain-status
 [ -e /etc/hs-service/brain ] || { ln -s /etc/hs-sv/brain /etc/hs-service/brain; echo "enabled service brain"; }

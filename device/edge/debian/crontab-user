@@ -34,6 +34,8 @@ PATH=/usr/local/bin:/usr/bin:/bin
 20 5 * * * hs-run attriti bin/attriti >> .local/state/attriti.log 2>&1
 #@ [Sviluppo automatico] Misura degli attriti | Ogni giorno alle 5:10 | Conta quante domande e issue aspettano l'owner e la tendenza settimanale (nessuna chiamata a Claude)
 10 5 * * * hs-run attriti-card bin/attriti-card >> .local/state/attriti.log 2>&1
+#@ [Sviluppo automatico] Controllo di ciò che aspetta l'owner | Ogni giorno alle 5:15 | Riporta al sistema le issue ferme su di te che sono blocchi del sistema (nessuna chiamata a Claude)
+15 5 * * * hs-run owner-queue-check bin/owner-queue-check >> .local/state/owner-queue-check.log 2>&1
 #@ [Sviluppo automatico] Segnali di costo e qualità | Ogni ora | Aggiorna la sezione Segnali in Sviluppo automatico (nessuna chiamata a Claude)
 44 * * * * hs-run ops-suggest-signals bin/ops-suggest-signals --card >> .local/state/ops-suggest-signals.log 2>&1
 #@ [Sviluppo automatico] Controllo notturno | Ogni notte alle 2:43 | Test e controlli del repo su main, issue se falliscono

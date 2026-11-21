@@ -84,8 +84,10 @@ if (cur.length) {
 // and git: only fingerprint kinds ([a-z-]), issue numbers, counts and days.
 // Risk-accepted: YYYY-MM-DD (issue 297): an advisory with no fixed version, accepted by the owner until a date
 // that is not past and at most 90 days away. Anything else (malformed, too far, expired, a fix exists) counts.
-const riskAccepted = (d, blocked) => {
-  if (!d || !/avviso senza versione corretta/.test(blocked)) return false;
+// Issue 665: an advisory without a fix no longer waits on the owner: `Blocked on: -` with a `Not before:` wait
+// (the old `Blocked on: user (avviso senza versione corretta)` still counts).
+const riskAccepted = (d, blocked, waits) => {
+  if (!d || !(/avviso senza versione corretta/.test(blocked) || (waits && /^-?$/.test(blocked.trim())))) return false;
   const t = Date.parse(d + 'T00:00:00Z');
   return t >= now && t <= now.getTime() + 90 * 86400000 && new Date(t).toISOString().slice(0, 10) === d;
 };
@@ -103,7 +105,7 @@ for (const dir of ['open', 'done']) {
     const fp = (/^Fingerprint: ([a-z0-9.-]+)$/m.exec(head) || [])[1];
     const opened = (/^Opened: (\d{4}-\d\d-\d\d)/m.exec(head) || [])[1];
     const blocked = (/^Blocked on: (.*)$/m.exec(head) || [])[1] || '', ra = (/^Risk-accepted: (\d{4}-\d\d-\d\d)\s*$/m.exec(head) || [])[1];
-    if (fp && opened) issues.push({ num: m[1], open: dir === 'open', fp, opened, accepted: riskAccepted(ra, blocked) });
+    if (fp && opened) issues.push({ num: m[1], open: dir === 'open', fp, opened, accepted: riskAccepted(ra, blocked, /^Not before: /m.test(head)) });
   }
 }
 // Kind = fingerprint without its trailing ids (lint-no-status-119 → lint-no-status, vault-sync-d23aeub → vault-sync).

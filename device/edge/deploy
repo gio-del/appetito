@@ -97,10 +97,10 @@ HS_USER="$HS_USER" "$HERE/render-schedule" --json "$STAGE/crontab-user" "$STAGE/
 HS_USER="$HS_USER" "$HERE/render-schedule" --schedule "$STAGE/crontab-user" "$STAGE/crontab-brain" "$STAGE/cron.d-home-server" > "$STAGE/schedule.json"
 REASON=stage
 cp "$D/jobs-status" "$D/projects-issues-sync" "$D/projects-issue-apply" "$D/projects-publish-pending" "$D/projects-ci-watch" "$D/release-gate" "$D/owner-notify" "$D/app-upgrade" "$D/disk-eta" "$D/issues-autocommit" "$D/hs-monitor" "$D/ops-auto" "$D/ops-auto-model" "$D/ops-auto-card" "$D/ops-auto-log" "$D/ops-auto-request" "$D/proposals-card" \
-	"$D/ops-suggest" "$D/ops-suggest-index" "$D/ops-suggest-signals" "$D/attriti-signals" "$D/attriti" "$D/attriti-card" "$D/issues-triage" "$D/gateway-sync" "$D/claude-usage" "$D/check-nightly" "$D/ai-run" "$D/ai-api" "$D/ai-delegate" "$D/questions-suggest" "$D/questions-recheck" "$D/questions-recheck-ai" "$D/ops-refresh" "$STAGE/bin/"
+	"$D/ops-suggest" "$D/ops-suggest-index" "$D/ops-suggest-signals" "$D/attriti-signals" "$D/attriti" "$D/attriti-card" "$D/owner-queue-check" "$D/issues-triage" "$D/gateway-sync" "$D/claude-usage" "$D/check-nightly" "$D/ai-run" "$D/ai-api" "$D/ai-delegate" "$D/questions-suggest" "$D/questions-recheck" "$D/questions-recheck-ai" "$D/ops-refresh" "$STAGE/bin/"
 cp "$D/tls-renew" "$D/caddy-reload" "$D/radicale-backup" "$D/state-backup" "$D/repo-backup" "$D/hs-skill-fetch" \
 	"$D/apt-autoupdate" "$D/restart-stale" "$D/restart-tailscaled" "$D/update-apps" "$D/hs-advisories" "$D/claude-update-all" "$D/brain-refresh" "$D/backup-all" "$D/sessions-refresh" "$D/log-trim-system" \
-	"$D/tracker-setup" "$D/tracker-passwd" "$D/brain-setup" "$D/radicale-setup" "$D/owners-check" "$D/ports-check" "$D/ssh-login-watch" "$D/ntfy-setup" "$D/hs-docs-fetch" "$D/hs-scanner-fetch" "$D/project-run" "$D/project-tools" "$D/project-cd" "$D/apps-idle" "$D/deploy-worker" "$STAGE/sbin/"
+	"$D/tracker-setup" "$D/tracker-passwd" "$D/brain-setup" "$D/radicale-setup" "$D/owners-check" "$D/ports-check" "$D/ssh-login-watch" "$D/ntfy-setup" "$D/hs-docs-fetch" "$D/hs-scanner-fetch" "$D/hs-tool-sums" "$D/project-run" "$D/project-tools" "$D/project-cd" "$D/apps-idle" "$D/deploy-worker" "$STAGE/sbin/"
 # Not in the public copy: services and backups of the owner's apps, the mail bridge, the study Project, the phone, the dashboard.
 cpo "$D/vaultwarden-backup" "$D/library-backup" "$D/sumisura-backup" "$D/vaultwarden-fetch" "$D/android-sh" "$D/uptime-kuma-install" "$D/sumisura-setup" "$D/library-setup" \
 	"$D/mail-setup" "$D/mail-fetch" "$D/mail-send" "$D/mail-digest" "$D/sumisura-vault" "$D/sumisura-tailor" "$D/studio-setup" "$D/studio-vault" "$D/studio-app-setup" "$D/studio-backup" "$D/studio-autocommit" \
@@ -305,4 +305,10 @@ if [ "$rc" != 0 ]; then
 	if grep -q "invalid Caddyfile" "$STAGE/err"; then REASON=caddy
 	elif grep -q "invalid sshd config" "$STAGE/err"; then REASON=sshd; fi
 	exit "$rc"
+fi
+# Remember what was installed and from which branch (issue 657): hs-monitor opens an issue when a deploy from a
+# worktree branch (ops-auto/NNN) has not reached main after 30 minutes. Only on the server itself.
+if [ -f /etc/home-server.env ]; then
+	mkdir -p "$HOME/.local/state/ops-auto"
+	jq -n --arg b "$(git -C "$HERE/../.." symbolic-ref -q --short HEAD || echo '?')" --arg c "$(git -C "$HERE/../.." rev-parse HEAD)" --argjson w "$(date +%s)" '{branch: $b, commit: $c, when: $w}' > "$HOME/.local/state/ops-auto/deploy-stamp.json" || true
 fi

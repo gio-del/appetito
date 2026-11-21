@@ -202,6 +202,53 @@ if [ -r "$MIRROR" ] && [ -d "${HS_WRITES_DIR:-/var/lib/projects-writes}" ]; then
 	done
 fi
 
+# Blocks of the system (issue 654): ops-auto records $ST/sysblock/ID.issue (number of the local monitor issue) when a Project issue
+# got the label `blocked` for a limit of the server. When that issue is in done/, the label comes off, the attempts restart and a
+# comment says so: no click from the owner. The count of rounds (ID.n) stays: the 3rd block goes to the owner.
+if [ -d "${HS_WRITES_DIR:-/var/lib/projects-writes}" ]; then
+	W=${HS_WRITES_DIR:-/var/lib/projects-writes}
+	SREPO=${ISSUES_REPO:-$HOME/home-server}
+	for f in "$ST"/sysblock/*.issue; do
+		[ -s "$f" ] || continue
+		id=$(basename "$f" .issue); name=${id%-*}; num=${id##*-}; sn=$(cat "$f")
+		ls "$SREPO"/issues/done/"$sn"-*.md > /dev/null 2>&1 || continue
+		for act in label-remove comment; do
+			rid=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+			if [ "$act" = label-remove ]; then
+				jq -n --arg id "$rid" --argjson at "$(date +%s)" --arg p "$name" --argjson n "$num" '{id:$id, at:$at, project:$p, number:$n, action:"label-remove", label:"blocked"}' > "$W/$rid.req.json"
+			else
+				jq -n --arg id "$rid" --argjson at "$(date +%s)" --arg p "$name" --argjson n "$num" --arg t "ops-auto: la issue $sn di home-server è chiusa, questa issue torna in coda." '{id:$id, at:$at, project:$p, number:$n, action:"comment", text:$t}' > "$W/$rid.req.json"
+			fi
+		done
+		rm -f "$f" "$ST/attempts/$id" "$ST/total/$id"
+		log "$name#$num: issue di sistema $sn chiusa, label blocked tolta, torna in coda"
+	done
+fi
+
+# Dependencies between issues of a Project (issue 656): ops-auto records $ST/dep/ID = N when a run ended `ESITO: ASPETTA ISSUE #N`
+# (label `blocked` + comment «aspetta #N»). When the mirror shows #N closed (a merged PR closes it with Fixes) the label comes off
+# and a comment says so: the issue is back in the queue, no click from the owner.
+if [ -r "$MIRROR" ] && [ -d "${HS_WRITES_DIR:-/var/lib/projects-writes}" ]; then
+	W=${HS_WRITES_DIR:-/var/lib/projects-writes}
+	for f in "$ST"/dep/*; do
+		[ -s "$f" ] || continue
+		id=${f##*/}; name=${id%-*}; num=${id##*-}; dn=$(cat "$f")
+		case $dn in '' | *[!0-9]*) rm -f "$f"; continue ;; esac
+		st=$(jq -r --arg p "$name" --argjson n "$dn" '.projects[$p] | select(.stale == false) | [.issues[]? | select(.number == $n) | .state][0] // empty' "$MIRROR" 2> /dev/null) || st=""
+		[ "$st" = closed ] || continue
+		for act in label-remove comment; do
+			rid=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+			if [ "$act" = label-remove ]; then
+				jq -n --arg id "$rid" --argjson at "$(date +%s)" --arg p "$name" --argjson n "$num" '{id:$id, at:$at, project:$p, number:$n, action:"label-remove", label:"blocked"}' > "$W/$rid.req.json"
+			else
+				jq -n --arg id "$rid" --argjson at "$(date +%s)" --arg p "$name" --argjson n "$num" --arg t "ops-auto: #$dn è chiusa, questa issue torna in coda." '{id:$id, at:$at, project:$p, number:$n, action:"comment", text:$t}' > "$W/$rid.req.json"
+			fi
+		done
+		rm -f "$f" "$ST/attempts/$id" "$ST/total/$id"
+		log "$name#$num: #$dn chiusa, label blocked tolta, torna in coda"
+	done
+fi
+
 # main without its ruleset (issue 232): the server only merges where GitHub itself blocks direct pushes and demands ci-ok
 REPO=${ISSUES_REPO:-$HOME/home-server}
 NEWISSUE=${HS_ISSUES_NEW:-issues-new}

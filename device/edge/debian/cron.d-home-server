@@ -11,6 +11,8 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 27 5 * * * root hs-run update-apps /usr/local/sbin/update-apps --status
 #@ [Sicurezza] Avvisi di sicurezza | Ogni giorno alle 5:37 | Vulnerabilità note e fine supporto dei pacchetti installati (OSV, endoflife.date), solo dati strutturati
 37 5 * * * root hs-run hs-advisories /usr/local/sbin/hs-advisories
+#@ [Sicurezza] Checksum degli strumenti | Ogni giorno alle 5:47 | Legge dai manifest ufficiali di Go e Node gli sha256 che i Project fissano in .hs-tools, così nessuno te li chiede
+47 5 * * * root hs-run hs-tool-sums /usr/local/sbin/hs-tool-sums
 #@ [Second brain] Mail verso l'Inbox | Ogni 2 minuti | Prende le mail inoltrate all'indirizzo +edge (solo tue e verificate da Gmail) e la mail di prova della pagina Mail; spento finché non lo colleghi
 */2 * * * * root hs-run mail-fetch /usr/local/sbin/mail-fetch
 #@ [Second brain] Mail di riepilogo | Ogni 15 minuti | Una mail al giorno (dall'ora scelta nelle Impostazioni) con sicurezza, lavoro fatto e cosa aspetta te; subito una mail se la batteria è quasi scarica; spenta finché non colleghi la mail

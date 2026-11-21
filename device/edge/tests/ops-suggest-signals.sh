@@ -44,6 +44,8 @@ risk() { printf '# x\n\nOpened: 2026-10-01\nBlocked on: %s\nStatus: todo\nRisk-a
 NF='user (avviso senza versione corretta)'
 risk 019 ok 2026-11-30 "$NF" advisory-a-1; risk 020 old 2026-10-01 "$NF" advisory-b-1; risk 021 far 2027-06-01 "$NF" advisory-c-1
 risk 022 bad 2026-13-45 "$NF" advisory-d-1; risk 023 fixed 2026-11-30 - advisory-e-1
+risk 024 wait 2026-11-30 - advisory-f-1
+sed -i 's/^Status: todo/Not before: 2026-11-28\nStatus: todo/' "$t/repo/issues/open/024-wait.md" # issue 665: no fix = wait, still accepted
 (cd "$t/repo" && git init -q && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m x && git commit -q --allow-empty -m 'Revert "x"')
 printf '{"apps":[{"app":"homepage","published":"2026-10-05T10:00:00Z"},{"app":"Bad App","published":"2026-10-01T00:00:00Z"},{"app":"bw-cli","published":"2026-10-15T10:00:00Z"}]}\n' > "$t/pending.json"
 printf "2026-10-01 09:00:00 failed install\n2026-10-15 09:00:00 failed check\n2026-10-15 09:05:00 ok\n2026-10-16 09:00:00 failed install: caddy\n2026-10-17 09:00:00 failed check: test:foo.sh\n2026-10-17 09:10:00 failed check: test:foo.sh\ngarbage line\n" > "$t/deploy.log"

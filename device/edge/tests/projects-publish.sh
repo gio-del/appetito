@@ -35,6 +35,7 @@ case "$*" in
 ' "${OPEN_PR:-[]}" ;;
 *"pulls?head=me:"*"state=all"*) printf '%s
 ' "${ALL_PR:-[]}" ;;
+*/actions/jobs/*/logs*) "$(dirname "$0")/joblog" "$@" ;;
 */actions/runs/*/jobs*) printf '%s
 ' "$JOBS" ;;
 */actions/runs?head_sha*) printf '%s
@@ -53,6 +54,16 @@ case "$*" in
 *graphql*) echo '{"data":{}}' ;;
 */repos/me/sumi) echo '{"permissions":{"push":true},"allow_squash_merge":true}' ;;
 */issues*) echo '{"number":9,"html_url":"https://github.com/me/sumi/issues/9"}' ;;
+esac
+EOS
+cat > "$t/bin/joblog" <<'EOS'
+#!/bin/sh
+# stub of the job-log download: finds -o FILE, writes a log by job id, prints the HTTP code
+while [ $# -gt 0 ]; do case $1 in -o) of=$2 ;; https://*) url=$1 ;; esac; shift; done
+case $url in
+*/jobs/11/*) { i=1; while [ $i -le 120 ]; do printf "2026-11-20T10:00:%02d.123Z line \033[31m%s\033[0m\n" $((i % 60)) $i; i=$((i + 1)); done; echo "2026-11-20T10:01:00.000Z ##[error]Process completed with exit code 1."; echo "later noise"; } > "$of"; printf 200 ;;
+*/jobs/12/*) echo "token ghp_abc123" > "$of"; printf 200 ;;
+*) printf 404 ;;
 esac
 EOS
 chmod +x "$t/bin/"*
@@ -214,6 +225,27 @@ JOBS='{"jobs":[{"id":21,"name":"a","status":"completed","conclusion":"success"}]
 AREPLY='{"workflow_runs":[]}' run commit-ci sumi $sha | grep -qx pending || fail "actions: no runs"
 AREPLY='{"workflow_runs":[{"id":9,"workflow_id":1,"name":"CI","status":"queued","conclusion":null}]}' JOBS='{"jobs":[]}' run commit-ci sumi $sha | grep -qx pending || fail "actions: queued run"
 unset NOCHECKS
+# issue 653: tail of the log of the failed jobs
+cirun() { ALL_PR=$pr RUNS=$1 run ci sumi issue/exists; }
+out=$(cirun '{"check_runs":[{"id":11,"name":"android / build","status":"completed","conclusion":"failure"}]}')
+[ "$(echo "$out" | head -n1)" = red ] || fail "log: first line changed"
+echo "$out" | grep -q '^check: android / build$' || fail "log: check line"
+echo "$out" | grep -q '^log: android / build$' || fail "log: header"
+echo "$out" | grep -q '^  | .*Process completed with exit code 1' || fail "log: error line missing"
+echo "$out" | grep -q 'later noise' && fail "log: not cut at the first error"
+echo "$out" | grep -q '^  | line .*119' || fail "log: tail missing"
+echo "$out" | grep -q '^  | line .*40' && fail "log: not limited to 80 lines"
+echo "$out" | grep -q '2026-11-20T\|\[31m' && fail "log: timestamps or colours kept"
+out=$(cirun '{"check_runs":[{"id":12,"name":"s","status":"completed","conclusion":"failure"}]}')
+echo "$out" | grep -q 'log nascosto: contiene un segreto' || fail "log: secret not hidden"
+echo "$out" | grep -q ghp_ && fail "log: secret leaked"
+out=$(cirun '{"check_runs":[{"id":13,"name":"gone","status":"completed","conclusion":"failure"}]}')
+echo "$out" | grep -q 'log non disponibile: HTTP 404' || fail "log: 404 not reported"
+: > "$t/args"
+cirun '{"check_runs":[{"id":1,"name":"a","status":"completed","conclusion":"success"}]}' > /dev/null
+grep -q 'actions/jobs' "$t/args" && fail "log: requested for a green CI"
+grep -q SECRETTOKEN "$t/args" && fail "log: token on the command line"
+echo "projects-publish log: ok"
 echo "projects-publish: ok"
 # issue 219: close-pr closes only open PRs on our branches, with a comment; pr closes the older PR of the same issue
 cat > "$t/bin/curl" <<'EOS'

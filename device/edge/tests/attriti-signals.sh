@@ -62,6 +62,10 @@ printf "# c\nGitHub token | 2026-11-20 | rinnova\n" > "$t/repo/device/edge/debia
 printf "# c\nmail | salta il weekend | notifica\nx | cambia qualcosa | \n" > "$t/skips"
 export HS_ATTRITI_SKIPS=$t/skips
 mkdir -p "$t/st/handover"; printf "machine\nissue/9\n%s\n" "$(date -d 2026-10-30 +%s)" > "$t/st/handover/sumisura-9"; printf "other\nissue/8\n%s\n" "$(date -d 2026-11-08 +%s)" > "$t/st/handover/studio-8"
+cat > "$t/mirror.json" <<'EOF'
+{"projects":{"sumisura":{"stale":false,"issues":[{"number":5,"state":"open","title":"Serve un log","createdAt":"2026-11-04T10:00:00Z","labels":[{"name":"needs-owner"}]},{"number":6,"state":"open","title":"Altro","labels":[]}]},"old":{"stale":true,"issues":[{"number":1,"state":"open","labels":["needs-owner"]}]}}}
+EOF
+export HS_ISSUES_MIRROR=$t/mirror.json
 HOME=$t HS_REPO=$t/repo HS_SIGNALS_USAGE=$t/usage HS_AUTO_STATE=$t/st HS_SIGNALS_NOW=2026-11-09 HS_ATTRITI_SESSIONS=$t/sess node "$R/device/edge/debian/attriti-signals" > "$t/s.json"
 s() { jq -r "$1" "$t/s.json"; }
 check "hitl steps: last 30 days only, longest wait first" "$(s '.hitl | map("\(.issue)=\(.answered)=\(.waitedDays)") | join(",")')" "010=false=8,010=true=2,010=true=2,011=true=null"
@@ -74,4 +78,5 @@ check "credentials: days left" "$(s '.credentials | map("\(.name)=\(.daysLeft)")
 check "skips: told or not" "$(s '.skips | map("\(.job)=\(.told)") | join(",")')" "mail=notifica,x=false"
 check "owner chores: login kind" "$(s '.ownerChores | map("\(.kind)=\(.count)") | join(",")')" "login=2"
 check "536: unpublished work older than 7 days" "$(s '.unpublishedWork | map("\(.id)=\(.kind)=\(.days)") | join(",")')" "sumisura-9=machine=10"
+check "667: Project issues with needs-owner (fresh mirror only)" "$(s '.projectNeedsOwner | map("\(.project)#\(.issue)=\(.days)") | join(",")')" "sumisura#5=5"
 [ "$fail" = 0 ]

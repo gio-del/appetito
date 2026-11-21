@@ -54,6 +54,15 @@ function unpublished() {
   }
   return out.slice(0, 10);
 }
+// Project issues blocked by a limit of the system (issue 654): $ST/sysblock/ID.issue names the local monitor issue, still open.
+function systemBlocks() {
+  let names = [];
+  try { names = fs.readdirSync(path.join(ST, 'sysblock')).filter(n => /-\d+\.issue$/.test(n)); } catch { return 0; }
+  return names.filter(n => {
+    const num = read(path.join(ST, 'sysblock', n)).trim();
+    try { return /^\d+$/.test(num) && fs.readdirSync(path.join(ISSUES, 'open')).some(f => f.startsWith(num + '-')); } catch { return false; }
+  }).length;
+}
 const setting = k => (sh('/usr/local/bin/hs-setting', [k]) || '').trim();
 
 // First cron slot at or after t (ms).
@@ -355,7 +364,7 @@ function rounds() {
     queueTotal: queue.length,
     waiting: Object.entries(waitingMap).slice(0, 10).map(([f, w]) => ({ ...projectEntry(f), why: w.why, pr: (/\/pull\/(\d+)/.exec(w.pr || '') || [])[1] || null })).concat(unpublished()),
     rr: (() => { const [src, n] = read(path.join(ST, 'rr')).trim().split(/\s+/); return { src: src || '', used: Number(n) || 1 }; })(),
-    counts: { errors: mon.length, errorsBlocked: monBlocked.length, lint: lint.length, security: sec.length, securityBlocked: secBlocked.length },
+    counts: { systemBlocks: systemBlocks(), errors: mon.length,errorsBlocked: monBlocked.length, lint: lint.length, security: sec.length, securityBlocked: secBlocked.length },
     round: read(path.join(ST, 'round')),
     last,
     backends: backends(),

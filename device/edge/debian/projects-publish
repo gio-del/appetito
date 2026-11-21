@@ -180,6 +180,26 @@ ci)
 			api GET "/repos/$repo/check-runs/$cid/annotations?per_page=10" |
 				jq -r '.[] | select(.annotation_level == "failure") | "  \(.path):\(.start_line) \(.message | gsub("[\\r\\n]+"; " ") | .[0:300])"' 2> /dev/null | head -n 10 || true
 		done | cut -c1-400 | head -c 3500
+	# the tail of the log of each failed job (issue 653): annotations are often only "exit code 1". Text from GitHub, passed on as
+	# data: colours and timestamps stripped, cut at the first ##[error], last 80 lines / 8 KB, a secret hides the whole log.
+	# Never fatal: a log GitHub does not give is one line saying why.
+	printf %s "$runs" | jq -r '.check_runs[] | select(.conclusion | IN("failure", "timed_out", "startup_failure")) | "\(.id) \(.name)"' | head -n 3 |
+		while read -r jid jname; do
+			echo "log: $jname"
+			lf=$(mktemp)
+			code=$(printf 'header = "Authorization: Bearer %s"\n' "$(cat "$TOKEN")" |
+				curl -sSL --max-time 30 -K - -X GET -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' -o "$lf" -w '%{http_code}' "https://api.github.com/repos/$repo/actions/jobs/$jid/logs" 2> /dev/null) || code=rete
+			if [ "$code" != 200 ]; then
+				echo "  log non disponibile: HTTP $code"
+			else
+				perl -pe 's/\e\[[0-9;]*[A-Za-z]//g; s/^(?:\xEF\xBB\xBF)?\d{4}-\d\d-\d\dT[\d:.]+Z ?//; s/\r//g' "$lf" |
+					perl -ne 'print; exit if /##\[error\]/' | tail -n 80 | tail -c 8192 > "$lf.t"
+				if [ ! -s "$lf.t" ]; then echo "  log non disponibile: vuoto"
+				elif ! $SECR text "$lf.t" > /dev/null 2>&1; then echo "  log nascosto: contiene un segreto"
+				else sed 's/^/  | /' "$lf.t" | cut -c1-300; fi
+			fi
+			rm -f "$lf" "$lf.t"
+		done
 	;;
 issue)
 	title=$3; bodyf=${4:-}; labels=${5:-}

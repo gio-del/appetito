@@ -146,6 +146,21 @@ try {
 } catch { /* no records */ }
 unpublishedWork.sort((a, b) => b.days - a.days);
 
-process.stdout.write(JSON.stringify({ generated: iso(now), days: DAYS, ownerChores, askedTwice, unpublishedWork: unpublishedWork.slice(0, 10), skips, hitl: hitl.slice(0, MAX.hitl), blockedUser: blockedUser.slice(0, MAX.blocked),
+// 11. Project issues handed to the owner (label needs-owner in the issues mirror, issue 667): title and age only, DATA.
+const projectNeedsOwner = [];
+try {
+  const mirror = JSON.parse(fs.readFileSync(process.env.HS_ISSUES_MIRROR || '/var/lib/edge-status/projects-issues.json', 'utf8'));
+  for (const [proj, p] of Object.entries(mirror.projects || {})) {
+    if (!p || p.stale) continue;
+    for (const i of p.issues || []) {
+      if (i.state !== 'open' || !(i.labels || []).some(l => (l && l.name || l) === 'needs-owner')) continue;
+      const created = String(i.createdAt || i.created_at || i.created || '').slice(0, 10);
+      projectNeedsOwner.push({ project: proj, issue: i.number, title: cutText(i.title || ''), days: /^\d{4}-\d\d-\d\d$/.test(created) ? ageDays(created) : null });
+    }
+  }
+} catch { /* no mirror */ }
+projectNeedsOwner.sort((a, b) => (b.days || 0) - (a.days || 0));
+
+process.stdout.write(JSON.stringify({ generated: iso(now), days: DAYS, projectNeedsOwner: projectNeedsOwner.slice(0, 20), ownerChores, askedTwice, unpublishedWork: unpublishedWork.slice(0, 10), skips, hitl: hitl.slice(0, MAX.hitl), blockedUser: blockedUser.slice(0, MAX.blocked),
   monitorRepeats: monitorRepeats.slice(0, MAX.monitor), failedRuns: failedRuns.slice(0, MAX.runs), complaints: complaints.slice(0, MAX.complaints), credentials,
   counts: { hitlAsked: hitl.length, hitlUnanswered: hitl.filter(h => !h.answered).length, blockedUser: blockedUser.length } }) + '\n');

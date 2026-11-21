@@ -649,6 +649,10 @@ function newIssue(repo, title, o = {}) {
     if (!/^\d{3,}$/.test(o.parent) || !ids.has(o.parent)) throw new Error(`Parent: la issue ${o.parent} non esiste`);
     setField(p, 'Parent', o.parent);
   }
+  if (o.ownerKind) {
+    if (!['scelta', 'gusto', 'account', 'pagamento', 'fisico', 'segreto'].includes(o.ownerKind)) throw new Error(`Owner-kind «${o.ownerKind}» non valido`);
+    setField(p, 'Owner-kind', o.ownerKind);
+  }
   if (o.ownerConfirmed) setField(p, 'Owner-confirmed', now().date);
   if (o.labels) setField(p, 'Labels', o.labels.split(',').map(x => x.trim().toLowerCase()).filter(Boolean).join(', '));
   if (o.related) {
@@ -694,7 +698,7 @@ if (require.main === module && process.argv[2] === '--new') {
   const repo = process.env.ISSUES_REPO || path.join(process.env.HOME || '', 'home-server');
   const a = process.argv.slice(3), o = {};
   let title = '';
-  const keys = { '--parent': 'parent', '--status': 'status', '--labels': 'labels', '--blocked-on': 'blockedOn', '--related': 'related', '--body': 'body' };
+  const keys = { '--parent': 'parent', '--status': 'status', '--labels': 'labels', '--blocked-on': 'blockedOn', '--related': 'related', '--owner-kind': 'ownerKind', '--body': 'body' };
   for (let k = 0; k < a.length; k++) {
     if (a[k] === '--owner-confirmed') { o.ownerConfirmed = true; continue; }
     if (keys[a[k]]) { if (a[k + 1] === undefined) { console.error(`${a[k]}: valore mancante`); process.exit(2); } o[keys[a[k]]] = a[++k]; }

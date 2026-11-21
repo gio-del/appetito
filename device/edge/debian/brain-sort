@@ -15,6 +15,7 @@ V=$HOME/vault
 ST=$HOME/.local/state/brain
 PROMPT=/usr/local/share/brain/sort-prompt.md
 ANSWERS=${BRAIN_ANSWERS:-/var/lib/brain-answers}  # answers to brain's questions asked in the tracker (issue 294)
+STATUS_DIR=${BRAIN_STATUS_DIR:-/var/lib/brain-status}  # structured status for the ops worker (issue 662)
 QUIET=${BRAIN_QUIET_S:-600}
 # Model from the settings page (issue 085); "default" = no --model; unreadable = sonnet.
 MODEL=$(hs-setting HS_BRAIN_MODEL 2>/dev/null) || MODEL=sonnet
@@ -89,12 +90,49 @@ jq -r 'select(.type=="rate_limit_event") | .rate_limit_info.unifiedWindows.seven
 res=$(jq -c 'select(.type=="result") | {subtype, is_error, num_turns, total_cost_usd, denied: (.permission_denials // [] | length)}' "$ST/last-run.jsonl" 2>/dev/null | tail -1) || true
 den=$(jq -r 'select(.type=="result") | [.permission_denials[]? | .tool_name | tostring | gsub("[^A-Za-z0-9_-]"; "")] | join(",")' "$ST/last-run.jsonl" 2>/dev/null | tail -1) || true
 [ -z "$den" ] || log "denied tools ($run): $den"
+# Structured status for the ops worker (issue 662): fixed fields only, tool names from a closed list,
+# error category from a closed list chosen by matching (never copied). No line of sort.log,
+# last-run.err, the AI's result or a vault file name goes in. A failure to write it never fails the run.
+write_status() { (
+	ok=$1; end=$(date +%s)
+	tools=$(printf '%s\n' "$den" | tr ',' '\n' | while read -r tn; do
+		case $tn in Read|Write|Edit|Glob|Grep|Bash|WebFetch|WebSearch|Task|NotebookEdit|TodoWrite) echo "$tn" ;; ?*) echo altro ;; esac
+	done | sort -u | paste -sd, -)
+	cat=
+	if [ "$ok" = no ]; then
+		err=$(tail -c 4000 "$ST/last-run.err" 2>/dev/null) || err=
+		# The CLI often reports limit/login errors in the result line, stderr empty (issue 660): matched only, never copied.
+		rt=$(jq -r 'select(.type=="result") | .result // empty | tostring' "$ST/last-run.jsonl" 2>/dev/null | tail -c 2000) || rt=
+		err="$err $rt"
+		if [ "$rc" -eq 124 ]; then cat=timeout
+		elif printf '%s' "$err" | grep -qiE 'usage limit|rate.?limit|quota|overloaded|429'; then cat=quota
+		elif printf '%s' "$err" | grep -qiE 'log ?in|authenticat|unauthori[sz]ed|oauth|401'; then cat=login
+		elif printf '%s' "$err" | grep -qiE 'ECONN|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|network|fetch failed|getaddrinfo'; then cat=rete
+		elif [ -n "$tools" ]; then cat=permesso
+		else cat=altro; fi
+	fi
+	# Where it failed (issue 660: a failure in category "altro" gave nothing to go on): fixed words only.
+		if [ "$rc" -ne 0 ]; then stage=exit-code; elif [ -z "$res" ]; then stage=no-result; else stage=result-error; fi
+		sub=$(printf '%s' "$res" | jq -r '.subtype // empty' 2>/dev/null) || sub=
+		case $sub in success|error_max_turns|error_during_execution|error|'') ;; *) sub=altro ;; esac
+		errb=$(wc -c < "$ST/last-run.err" 2>/dev/null | tr -d ' ') || errb=0
+		case $errb in ''|*[!0-9]*) errb=0 ;; esac
+		jq -n --arg date "$(date '+%F %T')" --arg ok "$ok" --argjson rc "$rc" --argjson dur "$((end - now))" \
+		--argjson notes "$((n + a + t))" --arg tools "$tools" --arg cat "$cat" \
+			--arg stage "$stage" --arg sub "$sub" --argjson errb "$errb" \
+		'{date: $date, outcome: (if $ok == "yes" then "ok" else "failed" end), exit_code: $rc, duration_s: $dur, notes: $notes,
+		  denied_tools: ($tools | split(",") | map(select(. != ""))), error_category: (if $cat == "" then null else $cat end)}
+			 + (if $ok == "no" then {stage: $stage, result_subtype: (if $sub == "" then null else $sub end), stderr_bytes: $errb} else {} end)' \
+		> "$STATUS_DIR/brain-sort.json.new" && mv "$STATUS_DIR/brain-sort.json.new" "$STATUS_DIR/brain-sort.json"
+) >/dev/null 2>&1 || true; }
 if [ "$rc" -ne 0 ] || [ -z "$res" ] || printf '%s' "$res" | grep -q '"is_error":true'; then
 	echo "$now" > "$ST/failed-at"
+	write_status no
 	log "failed (rc=$rc): ${res:-no result} $(tail -c 300 "$ST/last-run.err" | tr '\n' ' ')"
 	exit 1
 fi
 rm -f "$ST/failed-at"
+write_status yes
 { cat "$ST/answers-seen"; printf '%s\n' "$answers"; } | grep -v '^$' | sort -u > "$ST/answers-seen.new" || true
 mv "$ST/answers-seen.new" "$ST/answers-seen"
 { cat "$ST/tidy-tried"; printf '%s\n' "$tidy"; } | grep -v '^$' | sort -u > "$ST/tidy-tried.new" || true

@@ -38,7 +38,7 @@ export HS_QUEUE_PROJECTS_JSON= HOME="$H" HS_AUTO_QUIET=-2000000000 HS_AUTO_REQUE
 ST=$H/.local/state/ops-auto
 reset() {
 	printf '# Issue A\n\nOpened: 2026-10-15\nBlocked on: -\nStatus: todo\nPriority: high\n\nbody\n' > issues/open/200-x.md
-	git add -A && git commit -q --allow-empty -m reset; rm -f "$ST/attempts/"* "$ST/total/"* "$ST/ops-auto.log" "$ST/nowork"* "$ST/notified.log"
+	git add -A && git commit -q --allow-empty -m reset; rm -f issues/open/2[0-9][0-9]-ops-auto-*.md "$ST/sysblocks/"* "$ST/attempts/"* "$ST/total/"* "$ST/ops-auto.log" "$ST/nowork"* "$ST/notified.log"
 }
 run() { "$H/bin/ops-auto" > /dev/null 2>&1 || true; }
 fail=0
@@ -58,7 +58,7 @@ run; run; run
 check "issues-only commits: 3 attempts" "$(cat "$ST/attempts/200")" 3
 check "issues-only commits: no progress line" "$(grep -c avanzamento "$ST/ops-auto.log" || true)" 0
 run
-check "issues-only: handed over at the 4th" "$(blocked)" "user (il lavoro automatico non è riuscito a chiuderla in 3 tentativi)"
+check "issues-only: handed over at the 4th" "$(blocked)" "issue 201"
 check "issues-only: 3 runs" "$(runs)" 3
 
 reset; echo none > "$H/mode"
@@ -68,7 +68,7 @@ check "no commit: handed over at the 4th" "$(grep -c 'handed over after 3 attemp
 reset; echo work > "$H/mode"
 run; run; run; run; run; run
 check "max runs: 5 runs" "$(runs)" 5
-check "max runs: handed over as troppi giri" "$(blocked)" "user (il lavoro automatico ha fatto 5 giri senza chiuderla, troppi giri)"
+check "max runs: handed over as troppi giri" "$(blocked)" "issue 201"
 check "max runs: log" "$(grep -c 'handed over after 5 runs' "$ST/ops-auto.log")" 1
 check "max runs: counters cleared" "$(ls "$ST/total" "$ST/attempts" | grep -c 200 || true)" 0
 # declared wait (issue 454): a run that only moves Not before forward does not count
@@ -94,7 +94,12 @@ check "login: resumes, flags cleared" "$(ls "$ST" | grep -c '^nowork')" 0
 # 3 real failed runs: HITL step with the question
 reset; echo none > "$H/mode"
 run; run; run; run
-check "handover: HITL step" "$(grep -c '^- \[ \] (HITL) Come proseguire' issues/open/200-x.md)" 1
-check "handover: Per te" "$(grep -c '^## Per te' issues/open/200-x.md)" 1
+check "handover: system block, no HITL step" "$(grep -c "^- \[ \] (HITL) Come proseguire" issues/open/200-x.md)" 0
+# third block of the same issue goes to the owner (issue 665)
+reset; mkdir -p "$ST/sysblocks"; echo 2 > "$ST/sysblocks/200"; echo none > "$H/mode"
+run; run; run; run
+check "third block: owner" "$(blocked | cut -c1-4)" "user"
+check "third block: HITL step" "$(grep -c "^- \[ \] (HITL) Come proseguire" issues/open/200-x.md)" 1
+check "third block: Per te" "$(grep -c "^## Per te" issues/open/200-x.md)" 1
 
 exit $fail

@@ -13,13 +13,15 @@ T=$(mktemp -d) || exit 1
 trap 'rm -rf "$T"' EXIT
 git clone -q --shared --branch main "$REPO" "$T/repo" || { echo "check-nightly: clone of main failed"; exit 1; }
 commit=$(git -C "$T/repo" rev-parse --short HEAD)
+t0=$(date +%s)
 "$T/repo/device/edge/check" > "$T/out" 2>&1; rc=$?
+secs=$(($(date +%s) - t0))
 cat "$T/out"
 mkdir -p "$(dirname "$STATE")"
 # FAIL lines and their indented detail, as written by device/edge/check.
 awk '/^FAIL /{f=1; print; next} /^    /{if (f) print; next} {f=0}' "$T/out" | head -80 > "$T/fails"
-jq -n --argjson when "$(date +%s)000" --arg commit "$commit" --argjson ok "$([ "$rc" -eq 0 ] && echo true || echo false)" \
+jq -n --argjson when "$(date +%s)000" --arg commit "$commit" --argjson secs "$secs" --argjson ok "$([ "$rc" -eq 0 ] && echo true || echo false)" \
 	--rawfile fails "$T/fails" --arg last "$(tail -n 1 "$T/out")" \
-	'{when: $when, commit: $commit, ok: $ok, last: $last, fails: ($fails | split("\n") | map(select(length > 0)) | map(.[0:300]))}' > "$STATE.tmp" &&
+	'{when: $when, commit: $commit, secs: $secs, ok: $ok, last: $last, fails: ($fails | split("\n") | map(select(length > 0)) | map(.[0:300]))}' > "$STATE.tmp" &&
 	mv "$STATE.tmp" "$STATE"
 echo "check-nightly: main $commit $([ "$rc" -eq 0 ] && echo ok || echo FAILED)"
