@@ -23,9 +23,14 @@ async function load() {
     info.append(el('div', ok ? 'pa-ok' : 'pa-new',
       !a.latest ? 'Ultima versione sconosciuta (controllo fallito)'
         : ok ? `Aggiornata: ${a.installed}`
-        : `Disponibile ${a.latest}${a.date ? ' del ' + day(a.date) : ''} · installata ${a.installed}`));
+        : `Disponibile ${a.latest}${a.date ? ' del ' + day(a.date) : ''} · ${a.installed ? 'installata ' + a.installed : 'non installata'}`));
     const link = el('a', 'small', 'Release su GitHub');
     link.href = `https://github.com/${a.repo}/releases/latest`; link.rel = 'noopener noreferrer'; link.target = '_blank';
+    if (typeof a.apk === 'string' && a.apk.startsWith(`https://github.com/${a.repo}/releases/download/`)) {
+      const dl = el('a', 'small', 'Scarica l’APK');
+      dl.href = a.apk; dl.rel = 'noopener noreferrer';
+      info.append(dl, document.createTextNode(' · '));
+    }
     info.append(link);
     row.append(info);
     if (a.latest && !ok) {

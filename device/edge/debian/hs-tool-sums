@@ -1,0 +1,36 @@
+#!/bin/sh
+# sha256 of the tools the Projects pin in `.hs-tools` (issue 664): read from the official manifests (Go:
+# go.dev/dl JSON; Node: SHASUMS256.txt of the latest releases), validated, written as a tab file the workers
+# read instead of asking the owner. No Claude here. Only data that passes the filters is written: tool in
+# {go,node}, version like 1.27.4, file name like the tarball, sha256 = 64 lowercase hex digits. The previous file
+# is kept when a download fails or nothing valid came out. Output: /var/lib/hs-tool-sums/sums.tsv (644) with
+# lines `tool<TAB>version<TAB>filename<TAB>sha256`. Run as root by cron (hs-run hs-tool-sums).
+set -eu
+OUT=${HS_TOOLSUMS_OUT:-/var/lib/hs-tool-sums/sums.tsv}
+GO_URL=${HS_TOOLSUMS_GO_URL:-https://go.dev/dl/?mode=json&include=all}
+NODE_BASE=${HS_TOOLSUMS_NODE_BASE:-https://nodejs.org/dist}
+NODE_COUNT=${HS_TOOLSUMS_NODE_COUNT:-6}
+W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+get() { curl -fsSL --max-filesize 20971520 -o "$2" "$1"; }
+
+get "$GO_URL" "$W/go.json" || { echo "hs-tool-sums: go manifest download failed" >&2; exit 1; }
+jq -r '.[]? | .version as $v | select(($v|type)=="string") | ($v|ltrimstr("go")) as $n
+	| select($n|test("^[0-9]+\\.[0-9]+(\\.[0-9]+)?$"))
+	| .files[]? | select(.kind=="archive" and .os=="linux" and (.arch=="amd64" or .arch=="arm64"))
+	| select((.filename|type)=="string" and (.filename|test("^go[0-9][0-9.]*\\.linux-(amd64|arm64)\\.tar\\.gz$")))
+	| select((.sha256|type)=="string" and (.sha256|test("^[0-9a-f]{64}$")))
+	| ["go",$n,.filename,.sha256]|@tsv' "$W/go.json" > "$W/out" || { echo "hs-tool-sums: go manifest not valid" >&2; exit 1; }
+
+if get "$NODE_BASE/index.json" "$W/idx.json"; then
+	for v in $(jq -r '[.[]?.version|select(type=="string" and test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))]|.[:'"$NODE_COUNT"'][]' "$W/idx.json" 2> /dev/null); do
+		get "$NODE_BASE/$v/SHASUMS256.txt" "$W/s.txt" 2> /dev/null || continue
+		n=${v#v}
+		awk -v n="$n" 'NF==2 && $1 ~ /^[0-9a-f]{64}$/ && $2 ~ /^node-v[0-9.]+-linux-(x64|arm64)\.tar\.(xz|gz)$/ && index($2,"node-v" n "-")==1 {printf "node\t%s\t%s\t%s\n", n, $2, $1}' "$W/s.txt" >> "$W/out"
+	done
+fi
+
+[ -s "$W/out" ] || { echo "hs-tool-sums: nothing valid, previous file kept" >&2; exit 1; }
+sort -u "$W/out" > "$W/sorted"
+mkdir -p "$(dirname "$OUT")"; chmod 755 "$(dirname "$OUT")"
+install -m 644 "$W/sorted" "$OUT.new"; mv "$OUT.new" "$OUT"
+echo "hs-tool-sums: $(wc -l < "$OUT") lines"

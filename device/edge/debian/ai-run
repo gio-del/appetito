@@ -15,6 +15,12 @@ for a in "$@"; do
 	esac
 done
 [ -n "$strict" ] && [ -n "$web" ] || { echo "ai-run: needs --strict-mcp-config and web tools denied (--disallowedTools \"WebFetch WebSearch\" or --tools)" >&2; exit 2; }
+# Long-lived token (issue 470): if the user made one (`ai-token-set`), the CLI runs on it through the environment
+# (never argv, so not in `ps`); without the file the account's login is used as before.
+tf=${HS_AI_TOKEN_FILE:-$HOME/.secrets/claude-oauth-token}
+if [ -r "$tf" ] && [ -s "$tf" ]; then
+	CLAUDE_CODE_OAUTH_TOKEN=$(head -n 1 "$tf"); export CLAUDE_CODE_OAUTH_TOKEN
+fi
 backend=$(hs-setting HS_AI_BACKEND 2>/dev/null) || backend=headless
 # `api-PROVIDER` (issue 263): text-only one-shot calls through ai-api, only when the caller passes `--tools ""`
 # (no tools to run); any other call stays on the headless CLI (a missing profile makes ai-api fail, exit 2).

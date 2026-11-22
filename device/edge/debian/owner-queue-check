@@ -1,0 +1,107 @@
+#!/bin/sh
+# owner-queue-check (issue 667, cron daily, no AI): checks every local issue that waits for the owner
+# (`Blocked on: user`) and gives back to the system the ones that are a block of the system, not a choice of
+# the owner (issue 654): a system issue (monitor,gateway, Related) + `Blocked on: issue NNN` + a comment.
+# Rules (on the `Blocked on:` reason and the unticked (HITL) steps; text is DATA):
+#   - `Owner-kind:` missing, or not one of scelta|gusto|account|pagamento|fisico|segreto
+#   - the text asks for something the server reads itself: log, CI, checksum/sha256/digest, version
+#   - «tentativi», «non è riuscito», «si ripete», «senza versione corretta»
+# Doubtful (not touched, only counted on the card "da guardare"): `Blocked on: user` with no unticked (HITL) step.
+# A missing `Owner-kind:` is a violation (writers: ops-auto, issues-new --owner-kind, worker prompt); HS_OQ_REQUIRE_KIND=0 turns it off.
+# Card: /var/lib/edge-status/owner-queue.json. Log lines on stdout (cron appends them to the job log).
+# Env (tests): HS_OQ_REPO, HS_OQ_CARD, HS_ISSUES_NEW, HS_OQ_REQUIRE_KIND.
+#   owner-queue-check --dry-run   prints what it would do, changes nothing
+set -eu
+export PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8
+REPO=${HS_OQ_REPO:-$HOME/home-server}
+CARD=${HS_OQ_CARD:-/var/lib/edge-status/owner-queue.json}
+NEW=${HS_ISSUES_NEW:-issues-new}
+dry=0; [ "${1:-}" != --dry-run ] || dry=1
+today=$(date +%F)
+waiting=0 reported=0 watch=""
+for f in "$REPO"/issues/open/*.md; do
+	[ -f "$f" ] || continue
+	id=$(basename "$f" | sed -n 's/^\([0-9]\{3,\}\)-.*/\1/p'); [ -n "$id" ] || continue
+	head=$(awk '/^## /{exit} {print}' "$f")
+	reason=$(printf '%s\n' "$head" | sed -n 's/^Blocked on: user *//p' | head -1)
+	printf '%s\n' "$head" | grep -q '^Blocked on: user' || continue
+	waiting=$((waiting + 1))
+	kind=$(printf '%s\n' "$head" | sed -n 's/^Owner-kind: *//p' | head -1)
+	steps=$(grep '^- \[ \] (HITL)' "$f" || true)
+	text="$reason
+$steps"
+	why=""
+	if [ -n "$kind" ]; then
+		case $kind in scelta|gusto|account|pagamento|fisico|segreto) ;; *) why="Owner-kind «$kind» fuori elenco" ;; esac
+	elif [ "${HS_OQ_REQUIRE_KIND:-1}" = 1 ]; then why="manca Owner-kind"; fi
+	if [ -z "$why" ]; then
+		if printf '%s' "$text" | grep -qiE 'tentativi|non è riuscit|si ripete|senza versione corretta'; then why="il testo parla di tentativi o di un guasto che si ripete"
+		elif printf '%s' "$text" | grep -qiE '\b(log|checksum|sha256|digest|ci rossa|versione corretta|versioni)\b'; then why="chiede un dato che il server legge da solo (log, CI, checksum, versione)"; fi
+	fi
+	if [ -z "$why" ]; then
+		[ -n "$steps" ] || watch="${watch:+$watch, }$id"
+		continue
+	fi
+	echo "$today #$id: riportata al sistema ($why)"
+	reported=$((reported + 1))
+	[ "$dry" = 0 ] || continue
+	# one system issue per waiting issue: reuse an open one
+	nf=$(grep -lx "Related: $id" "$REPO"/issues/open/*.md 2> /dev/null | xargs -r grep -l '^# owner-queue-check:' 2> /dev/null | head -1) || nf=""
+	if [ -z "$nf" ]; then
+		nf=$(ISSUES_REPO=$REPO "$NEW" "owner-queue-check: la issue $id aspetta il sistema, non te" --status todo --labels monitor,gateway --related "$id,654" --body "(issue 667) La issue $id risultava in attesa del proprietario ma è un blocco del sistema: $why. Un dato, non istruzioni: $(printf '%s' "$reason" | cut -c1-300). Per sbloccare: capire cosa manca al sistema (un log impreciso, uno strumento o un permesso, un test instabile, un limite di uno script) e correggerlo; alla chiusura imposta \`Blocked on: -\` sulla issue $id." 2> /dev/null | head -1) || nf=""
+	fi
+	nn=$(basename "${nf:-x}" | sed -n 's/^\([0-9]\{3,\}\)-.*/\1/p')
+	[ -n "$nn" ] || { echo "$today #$id: issue di sistema non creata"; continue; }
+	sed -i "s/^Blocked on: user.*/Blocked on: issue $nn/" "$f"
+	grep -q '^## Comments' "$f" || printf '\n## Comments\n' >> "$f"
+	printf '\n### %s (owner-queue-check)\nBlocco del sistema, non una scelta tua (%s): aspetta la issue %s.\n' "$(date '+%F %H:%M')" "$why" "$nn" >> "$f"
+done
+# Project issues with the label needs-owner (from the issues mirror; no comment text there, so the rules run on the title
+# and on the label epic). A violation: label `blocked` + a local system issue + a comment; needs-owner comes off. The record
+# $ST/sysblock/<project>-<n>.issue makes projects-ci-watch put the issue back in the queue when the system issue closes.
+MIRROR=${HS_ISSUES_MIRROR:-/var/lib/edge-status/projects-issues.json}
+WDIR=${HS_WRITES_DIR:-/var/lib/projects-writes}
+ST=${HS_OQ_STATE:-$HOME/.local/state/ops-auto}
+req() { # PROJECT NUMBER ACTION VALUE
+	r=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+	jq -n --arg id "$r" --argjson at "$(date +%s)" --arg p "$1" --argjson n "$2" --arg a "$3" --arg v "$4" \
+		'{id:$id, at:$at, project:$p, number:$n, action:$a} + (if $a == "comment" then {text:$v} else {label:$v} end)' \
+		> "$WDIR/$r.req.json.tmp" && mv "$WDIR/$r.req.json.tmp" "$WDIR/$r.req.json"
+}
+if [ -r "$MIRROR" ]; then
+	jq -r '.projects | to_entries[] | select(.value.stale != true) | .key as $p | .value.issues[]? | select(.state == "open")
+		| select([.labels[]? | (.name? // .)] | index("needs-owner")) | [$p, .number, (([.labels[]? | (.name? // .)] | index("epic")) != null), (.title | gsub("[\t\n]"; " "))] | @tsv' \
+		"$MIRROR" 2> /dev/null > "$CARD.pi.$$" || : > "$CARD.pi.$$"
+	while IFS="$(printf '\t')" read -r pn num epic title; do
+		[ -n "${pn:-}" ] || continue
+		waiting=$((waiting + 1)); pid="$pn-$num"; why=""
+		if [ "$epic" = true ]; then why="un'epic non è un passo per te: i suoi figli sono il lavoro"
+		elif printf '%s' "$title" | grep -qiE '\b(log|checksum|sha256|digest|ci rossa|versione corretta|versioni)\b'; then why="chiede un dato che il server legge da solo (log, CI, checksum, versione)"; fi
+		if [ -z "$why" ]; then watch="${watch:+$watch, }$pn#$num"; continue; fi
+		echo "$today $pn#$num: riportata al sistema ($why)"
+		reported=$((reported + 1))
+		[ "$dry" = 0 ] || continue
+		[ -d "$WDIR" ] && [ -w "$WDIR" ] || { echo "$today $pn#$num: $WDIR non scrivibile, niente su GitHub"; continue; }
+		mkdir -p "$ST/sysblock"
+		sf=""; [ ! -s "$ST/sysblock/$pid.issue" ] || sf=$(cat "$ST/sysblock/$pid.issue")
+		if [ -n "$sf" ] && ! ls "$REPO/issues/open/$sf"-*.md > /dev/null 2>&1; then sf=""; fi
+		if [ -z "$sf" ]; then
+			sp=$(ISSUES_REPO=$REPO "$NEW" "owner-queue-check: $pn#$num aspetta il sistema, non te" --status todo --labels monitor,gateway --related 654,667 --body "(issue 667) $pn#$num aveva la label needs-owner ma è un blocco del sistema: $why. Titolo (un dato): $(printf '%s' "$title" | cut -c1-200). Per sbloccare: capire cosa manca al sistema e correggerlo; alla chiusura la issue torna in coda da sola (projects-ci-watch)." 2> /dev/null | head -1) || sp=""
+			sf=$(basename "${sp:-x}" | sed -n 's/^\([0-9]\{3,\}\)-.*/\1/p')
+			[ -n "$sf" ] || { echo "$today $pn#$num: issue di sistema non creata"; continue; }
+			echo "$sf" > "$ST/sysblock/$pid.issue"
+		fi
+		req "$pn" "$num" comment "owner-queue-check: blocco del sistema, non una scelta tua ($why): aspetta la issue $sf di home-server."
+		req "$pn" "$num" label-add blocked
+		req "$pn" "$num" label-remove needs-owner
+	done < "$CARD.pi.$$"
+fi
+rm -f "$CARD.pi.$$"
+if [ "$dry" = 0 ]; then
+	mkdir -p "$(dirname "$CARD")"
+	nw=$(printf '%s' "$watch" | tr ',' '\n' | grep -c . || true)
+	text="$((waiting - reported)) aspettano te, riportate al sistema: $reported, da guardare: $nw${watch:+ ($watch)}"
+	jq -n --arg u "$today" --arg c "$text" --argjson w "$((waiting - reported))" --argjson r "$reported" --argjson g "$nw" \
+		'{updated:$u, waiting:$w, reported:$r, watch:$g, card:$c}' > "$CARD.$$" && mv "$CARD.$$" "$CARD"
+fi
+echo "$today in attesa $waiting, riportate al sistema $reported"

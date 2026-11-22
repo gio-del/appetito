@@ -15,6 +15,8 @@
 #   projects-publish prune NAME                        delete the remote issue/<id>-* branches whose PR is merged and that have no open PR (leftovers; `merge` already deletes its own branch)
 #   projects-publish issue-state NAME N                open|closed, the state of GitHub issue N
 #   projects-publish open-pr NAME BRANCH               "N url" of the open PR of BRANCH, nothing if none (ops-auto, issue 345)
+#   projects-publish secret-set NAME SECRET_NAME       set the Actions secret SECRET_NAME (only ANDROID_*) of the repo; the value comes on stdin, sealed with the repo's public key by hs-sealedbox (issue 670)
+#   projects-publish android-release NAME              one line: none | ci-red|ci-pending (latest android/ commit not green) | tagged TAG | building TAG | released TAG; tags android-vMAJOR.MINOR+1 on the latest green main commit that touched android/ and is not yet in a tag (issue 670)
 #   projects-publish check NAME                        exit 0 if the token can push to the repo (no write)
 #   projects-publish scan NAME                         read-only: issues/PRs (open and closed), comments and release notes of the repo that carry attribution, "URL: line" (issue 474)
 #   projects-publish strip-body NAME N                 remove the attribution lines from the body of issue/PR N (issue 474)
@@ -131,15 +133,55 @@ rules_json() { # rules active on main (rulesets and classic protection alike) as
 	printf '%s\n' "$_j" | jq --arg n "$name" --arg at "$(date '+%F %T')" '. + {project: $n, checked: $at}' > "${HS_RULES_DIR:-/var/lib/edge-status}/ruleset-$name.json" 2> /dev/null || true
 }
 
-{ [ "${1:-}" = check ] || [ "${1:-}" = release-data ] || [ "${1:-}" = rules ] || [ "${1:-}" = prune ] || [ "${1:-}" = scan ]; } && [ $# -eq 2 ] || [ $# -ge 3 ] || die "uso: check NAME | pr NAME BRANCH TITLE [BODYFILE] | issue NAME TITLE [BODYFILE]"
+{ [ "${1:-}" = check ] || [ "${1:-}" = release-data ] || [ "${1:-}" = rules ] || [ "${1:-}" = prune ] || [ "${1:-}" = scan ] || [ "${1:-}" = android-release ]; } && [ $# -eq 2 ] || [ $# -ge 3 ] || die "uso: check NAME | pr NAME BRANCH TITLE [BODYFILE] | issue NAME TITLE [BODYFILE]"
 cmd=$1; name=$2
 [ -r "$TOKEN" ] || die "token mancante"
 url=$(gateway-projects | awk -v n="$name" '$1 == n { print $2 }')
 case $url in https://github.com/*/*) ;; *) die "Project '$name' non elencato o non su github.com" ;; esac
 repo=${url#https://github.com/}; repo=${repo%.git}; repo=${repo%/}
 dir=$HOME/projects/$name
+SEAL=${HS_SEALEDBOX_CMD:-$(command -v hs-sealedbox || echo "$(dirname "$0")/hs-sealedbox")}
 
 case $cmd in
+secret-set)
+	# Actions secrets of the Android signing (issue 670): value on stdin, never on a command line; only ANDROID_* names
+	[ $# -eq 3 ] || die "uso: secret-set NAME SECRET_NAME < valore"
+	printf %s "$3" | grep -Eq '^ANDROID_[A-Z0-9_]{1,40}$' || die "nome di segreto non ammesso (solo ANDROID_*)"
+	val=$(cat)
+	[ -n "$val" ] || die "valore vuoto"
+	pk=$(api GET "/repos/$repo/actions/secrets/public-key") || die "chiave pubblica del repo non leggibile (permesso Secrets del token?)"
+	kid=$(printf %s "$pk" | jq -r '.key_id // empty'); key=$(printf %s "$pk" | jq -r '.key // empty')
+	[ -n "$kid" ] && [ -n "$key" ] || die "chiave pubblica del repo non valida"
+	enc=$(printf %s "$val" | "$SEAL" "$key") || die "cifratura non riuscita"
+	unset val
+	api PUT "/repos/$repo/actions/secrets/$3" "$(jq -n --arg e "$enc" --arg k "$kid" '{encrypted_value:$e, key_id:$k}')" > /dev/null || die "segreto $3 non scritto"
+	echo "secret $3 set"
+	;;
+android-release)
+	[ $# -eq 2 ] || die "uso: android-release NAME"
+	last=$(api GET "/repos/$repo/commits?sha=main&path=android&per_page=1") || die "commit non leggibili"
+	acom=$(printf %s "$last" | jq -r '.[0].sha // empty')
+	[ -n "$acom" ] || { echo none; exit 0; }
+	tags=$(api GET "/repos/$repo/git/matching-refs/tags/android-v?per_page=100") || die "tag non leggibili"
+	cur=$(printf %s "$tags" | jq -r '[.[] | select(.ref | test("^refs/tags/android-v[0-9]+\\.[0-9]+$")) | {t: (.ref | ltrimstr("refs/tags/android-v")), sha: .object.sha}]
+		| sort_by(.t | split(".") | map(tonumber)) | last // empty | "\(.t) \(.sha)"')
+	need=1
+	if [ -n "$cur" ]; then
+		ctag=${cur%% *}; csha=${cur#* }
+		st=$(api GET "/repos/$repo/compare/$csha...$acom" | jq -r '.status // empty') || die "confronto non leggibile"
+		case $st in identical | behind) need= ;; esac
+	fi
+	if [ -z "$need" ]; then
+		rel=$(api GET "/repos/$repo/releases/tags/android-v$ctag" 2> /dev/null) || rel='{}'
+		if printf %s "$rel" | jq -e 'any(.assets[]?; .name | endswith(".apk"))' > /dev/null; then echo "released android-v$ctag"; else echo "building android-v$ctag"; fi
+		exit 0
+	fi
+	ci=$("$0" commit-ci "$name" "$acom") || die "CI non leggibile"
+	[ "$ci" = green ] || { echo "ci-$ci"; exit 0; }
+	if [ -n "$cur" ]; then next="${ctag%%.*}.$((${ctag#*.} + 1))"; else next=0.1; fi
+	api POST "/repos/$repo/git/refs" "$(jq -n --arg r "refs/tags/android-v$next" --arg s "$acom" '{ref:$r, sha:$s}')" > /dev/null || die "tag android-v$next non creato"
+	echo "tagged android-v$next"
+	;;
 check)
 	api GET "/repos/$repo" | jq -e '.permissions.push == true' > /dev/null || die "il token non può scrivere su $repo"
 	echo "ok: scrittura su $repo"

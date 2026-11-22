@@ -167,7 +167,11 @@ async function main() {
   const pjList = path.join(tmp, 'projects'); fs.writeFileSync(pjList, 'home-server | - | - | active\nsumisura | https://github.com/o/sumisura.git | - | active\n');
   const deployLog = path.join(tmp, 'deploy.log'), td = new Date().toISOString().slice(0, 10);
   fs.writeFileSync(deployLog, `2020-01-01 10:00:00 ok\n${td} 09:00:00 ok\n${td} 10:30:12 failed check: test:x.sh\n${td} 11:00:00 rm -rf /\n`);
-  const env = { ...process.env, TRACKER_PROJECTS_ISSUES: pjFile, TRACKER_JOBS_STATUS: jobsFile, TRACKER_PROJECTS_WRITES: path.join(tmp, 'writes'), TRACKER_DEPLOY_LOG: deployLog, TRACKER_RELEASE_STATE: relFile, TRACKER_RELEASE_REQ: path.join(tmp, "rreq"), TRACKER_ORIGINS: `http://127.0.0.1:${port}`, TRACKER_REPO: fixture(), TRACKER_STATE: stateDir(pw), TRACKER_PORT: String(port),
+  const phoneFile = path.join(tmp, "phone-apps.json"), phoneMarks = path.join(tmp, "phone-marks.json");
+  fs.writeFileSync(phoneFile, JSON.stringify({ apps: {
+    davx5: { label: 'DAVx⁵', repo: 'bitfireAT/davx5-ose', latest: '4.5.21', date: '2026-11-01', installed: '4.5.20' },
+    'apk-studio': { label: 'studio', repo: 'acme/studio', latest: '0.2', date: '2026-11-21', installed: '', apk: 'https://github.com/acme/studio/releases/download/android-v0.2/studio.apk' } } }));
+  const env = { ...process.env, TRACKER_PHONE_STATUS: phoneFile, TRACKER_PHONE_MARKS: phoneMarks, TRACKER_PROJECTS_ISSUES: pjFile, TRACKER_JOBS_STATUS: jobsFile, TRACKER_PROJECTS_WRITES: path.join(tmp, 'writes'), TRACKER_DEPLOY_LOG: deployLog, TRACKER_RELEASE_STATE: relFile, TRACKER_RELEASE_REQ: path.join(tmp, "rreq"), TRACKER_ORIGINS: `http://127.0.0.1:${port}`, TRACKER_REPO: fixture(), TRACKER_STATE: stateDir(pw), TRACKER_PORT: String(port),
     TRACKER_SETTINGS: path.join(tmp, 'settings.env'), TRACKER_SUGGESTIONS: path.join(tmp, 'sugg'), TRACKER_QUEUE_CONFIG: path.join(tmp, 'queue.json'), TRACKER_AUTO_STATUS: path.join(tmp, 'none'),
     TRACKER_AUTO_REQUEST: path.join(tmp, 'auto-req.json'), HS_QUEUE_PROJECTS_JSON: pjFile, HS_PROJECTS_FILE: pjList, TRACKER_AUTO_LOG: path.join(tmp, 'none'), TRACKER_AUTO_USAGE: path.join(tmp, 'usage-recent.json'),
     TRACKER_PRS_TO_MERGE: path.join(tmp, 'none'), TRACKER_MAIL_SETUP: path.join(tmp, 'mail-setup'), TRACKER_MAIL_STATUS: path.join(tmp, 'mail-status') };
@@ -1058,6 +1062,27 @@ async function main() {
     if (errs.length) { failed++; console.log('FAIL domande suggerite:'); for (const e of errs) console.log('    ' + e); }
     else console.log('ok domande.html: risposta suggerita (testo, Accetta una volta, Modifica, Lascia in sospeso)');
   }
+  // App del telefono (issue 677): riga di un APK di Project (non installata, link al file .apk, Ho aggiornato), chiaro/scuro, larghezza telefono.
+  for (const k of CASES.filter(k => !k.active && !k.open)) for (const dark of [false, true]) {
+    const errs = [];
+    fs.rmSync(phoneMarks, { force: true });
+    await c.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+    await c.send('Emulation.setDeviceMetricsOverride', { width: k.width, height: k.height, deviceScaleFactor: 1, mobile: k.mobile });
+    const loaded = c.once('Page.loadEventFired');
+    await c.send('Page.navigate', { url: `${base}/phone-apps.html` });
+    await loaded;
+    const rows = () => evaluate(`[...document.querySelectorAll('.pa-row')].map(r => ({ name: r.querySelector('.pa-name').textContent, st: (r.querySelector('.pa-new, .pa-ok') || {}).textContent, apk: (r.querySelector('a[href$=".apk"]') || {}).href || '', btn: !!r.querySelector('button'), over: r.scrollWidth > r.clientWidth + 1 }))`);
+    if (!await waitFor(async () => (await rows()).length === 2)) errs.push('righe: ' + JSON.stringify(await rows()));
+    const s = (await rows()).find(r => r.name === 'studio');
+    if (!s || !/non installata/.test(s.st) || !/0\.2/.test(s.st) || !/android-v0\.2\/studio\.apk$/.test(s.apk) || !s.btn || s.over) errs.push('riga studio: ' + JSON.stringify(s));
+    if (await evaluate(`document.documentElement.scrollWidth > innerWidth`)) errs.push('scroll orizzontale');
+    await evaluate(`[...document.querySelectorAll('.pa-row')].find(r => r.querySelector('.pa-name').textContent === 'studio').querySelector('button').click(), 0`);
+    if (!await waitFor(async () => /Segnata come installata: 0\.2/.test((await rows()).find(r => r.name === 'studio').st || ''))) errs.push('Ho aggiornato: ' + JSON.stringify(await rows()));
+    if (!fs.existsSync(phoneMarks) || JSON.parse(fs.readFileSync(phoneMarks, 'utf8'))['apk-studio'] !== '0.2') errs.push('segno non scritto');
+    if (errs.length) { failed++; console.log(`FAIL phone-apps (${k.name}, ${dark ? 'scuro' : 'chiaro'}):`); for (const e of errs) console.log('    ' + e); }
+    else console.log(`ok phone-apps (${k.name}, ${dark ? 'scuro' : 'chiaro'}): riga APK, non installata, link .apk, Ho aggiornato`);
+  }
+  await c.send('Emulation.setEmulatedMedia', { features: [] });
   // Mail (issue 015): da collegare (script, passi, URL), Salva con tocchi ripetuti, poi collegato (indirizzo +edge, prova una volta sola); nessun overflow.
   for (const k of CASES.filter(k => !k.active && !k.open)) {
     const ms = env.TRACKER_MAIL_SETUP, mst = env.TRACKER_MAIL_STATUS;

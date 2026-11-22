@@ -51,7 +51,7 @@ if [ -n "${HS_TRIAGE_REPLAY:-}" ]; then cp "$HS_TRIAGE_REPLAY" "$out"; else
 fi
 res=$(jq -rs 'map(select(.type == "result")) | last | .result // ""' "$out" 2>/dev/null) || res=""
 [ "$rc" = 0 ] && [ -n "$res" ] || { log "claude rc=$rc"; exit 1; }
-ans=$(printf "%s" "$res" | perl -0777 -ne 'print $1 if /(\{.*\})/s' | jq -c . 2>/dev/null) && [ -n "$ans" ] || { log "risposta non valida"; exit 1; }
+ans=$(printf "%s" "$res" | perl -0777 -ne '$o = qr/(\{(?:[^{}"]++|"(?:[^"\\]|\\.)*+"|(?-1))*+\})/; @m = /$o/g; print $m[-1] if @m' | jq -c . 2>/dev/null) && [ -n "$ans" ] || { log "risposta non valida"; exit 1; }
 valid=$(printf "%s\n" "$ans" | jq -c --argjson c "$cand" '
 	[(.issues // [])[] | select(type == "object") | . as $a
 	| select(($a.n | type) == "string" and ($c | map(.n) | index($a.n)) != null and ($a.serve | type) == "boolean"

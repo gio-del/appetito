@@ -644,8 +644,8 @@ function newSession(res, body) {
 // phone-apps-check ($HS_USER's cron) writes the latest releases to PHONE_STATUS; the owner's
 // marks (app id -> version installed on the phone) go to PHONE_MARKS, which that job reads.
 
-const PHONE_STATUS = '/var/lib/edge-status/phone-apps.json';
-const PHONE_MARKS = '/var/lib/phone-apps/installed.json';
+const PHONE_STATUS = process.env.TRACKER_PHONE_STATUS || '/var/lib/edge-status/phone-apps.json';
+const PHONE_MARKS = process.env.TRACKER_PHONE_MARKS || '/var/lib/phone-apps/installed.json';
 
 // Scheduled jobs per category (issue 224): jobs-status (hs-monitor) writes JOBS_STATUS; plain fields only.
 const JOBS_STATUS = process.env.TRACKER_JOBS_STATUS || '/var/lib/edge-status/jobs.json';

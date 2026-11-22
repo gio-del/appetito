@@ -39,5 +39,14 @@ check "in-progress stays" "$(st 007-corso)" in-progress
 check "invalid reason: stays" "$(st 009-fuori)" todo
 check "moved.log" "$(grep -c ' 001 Cosa inutile|Aggiunge peso' "$t/.local/state/issues-triage/moved.log")" 1
 check "serve remembered" "$(cat "$t/.local/state/issues-triage/seen")" 002
+ans2='{"issues":[{"n":"009","serve":false,"motivo":"Peso."}]}
+
+Correzione: nel dubbio serve.
+
+{"issues":[{"n":"009","serve":true,"motivo":"Nel {dubbio} serve."}]}'
+jq -nc --arg r "$ans2" '{type:"result",result:$r}' > "$t/replay.jsonl"
+run
+check "two objects: last wins, stays" "$(st 009-fuori)" todo
+check "two objects: remembered" "$(grep -c 009 "$t/.local/state/issues-triage/seen")" 1
 [ "$fail" = 0 ] || exit 1
 echo "ok: issues-triage"

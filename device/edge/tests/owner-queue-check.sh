@@ -20,9 +20,10 @@ mk 102 "serve il log della CI" "Owner-kind: scelta" "- [ ] (HITL) Incolla il log
 mk 103 "3 tentativi falliti" "" "- [ ] (HITL) Come proseguire (why)"
 mk 104 "scegli" "Owner-kind: boh" "- [ ] (HITL) Quale? (why)"
 mk 105 "attesa" "Owner-kind: fisico" ""
+mk 106 "scegli" "" "- [ ] (HITL) Quale? (why)"
 run() { HOME=$t HS_ISSUES_MIRROR=$t/none.json HS_OQ_REPO=$t HS_OQ_CARD=$t/card.json HS_ISSUES_NEW=$t/new "$R/device/edge/debian/owner-queue-check" "$@"; }
 run --dry-run > "$t/dry"
-check "dry changes nothing" "$(grep -c '^Blocked on: user' "$t"/issues/open/10?-x.md | grep -c ':1')" 5
+check "dry changes nothing" "$(grep -c '^Blocked on: user' "$t"/issues/open/10?-x.md | grep -c ':1')" 6
 check "dry no card" "$([ -f "$t/card.json" ] && echo yes || echo no)" no
 run > "$t/out"
 check "valid stays" "$(grep -c '^Blocked on: user' "$t/issues/open/101-x.md")" 1
@@ -31,7 +32,8 @@ check "tentativi goes back" "$(grep -c '^Blocked on: issue 900' "$t/issues/open/
 check "bad kind goes back" "$(grep -c '^Blocked on: issue 900' "$t/issues/open/104-x.md")" 1
 check "doubtful untouched" "$(grep -c '^Blocked on: user' "$t/issues/open/105-x.md")" 1
 check "comment" "$(grep -c 'owner-queue-check' "$t/issues/open/102-x.md")" 1
-check "card reported" "$(jq .reported "$t/card.json")" 3
+check "missing kind goes back" "$(grep -c '^Blocked on: issue 900' "$t/issues/open/106-x.md")" 1
+check "card reported" "$(jq .reported "$t/card.json")" 4
 check "card waiting" "$(jq .waiting "$t/card.json")" 2
 check "card watch" "$(jq .watch "$t/card.json")" 1
 # Project issues with needs-owner (mirror): log in title -> blocked + system issue; epic -> same; a real choice stays

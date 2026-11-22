@@ -26,6 +26,8 @@ PATH=/usr/local/bin:/usr/bin:/bin
 * * * * * hs-run ops-auto-request bin/ops-auto-request >> .local/state/ops-auto-request.log 2>&1
 #@ [Sviluppo automatico] Proposte giornaliere | Ogni giorno all'ora scelta (Impostazioni) | L'AI propone migliorie da approvare | proposals.json schedule
 50 * * * * hs-run ops-suggest bin/ops-suggest >> .local/state/ops-suggest.log 2>&1
+#@ [Progetti] Release dell'app Android | Ogni 30 minuti | Se main di un Progetto ha un commit verde che tocca android/ e non è ancora in una Release, crea la versione successiva (l'APK firmato lo costruisce GitHub); ti avvisa alla prima Release pronta
+*/30 * * * * hs-run android-release android-release-run >> .local/state/android-release.log 2>&1
 #@ [Progetti] Gateway dei progetti | Ogni ora | Aggiorna lo stato dei progetti in ~/projects/GATEWAY.md
 23 * * * * hs-run gateway-sync bin/gateway-sync >> .local/state/gateway-sync.log 2>&1
 #@ [Sviluppo automatico] Consumo dell'AI | Ogni ora | Aggiorna i numeri della sezione Consumo in Sviluppo automatico
@@ -64,3 +66,5 @@ PATH=/usr/local/bin:/usr/bin:/bin
 10 6 * * * hs-run appetito-ci sh home-server/scripts/appetito-publish --ci-check >> .local/state/appetito-ci.log 2>&1
 #@ [Sviluppo automatico] Prova della copia di Appetito | Ogni giorno alle 4:10 | Costruisce la copia pubblica e ci esegue tutti i test da sola; l'esito resta valido finché la copia non cambia, così la pubblicazione delle 5:40 e i giri dell'AI non rifanno la prova (nessuna chiamata all'AI)
 10 4 * * * hs-run appetito-selfcheck sh home-server/scripts/appetito-selfcheck >> .local/state/appetito-selfcheck.log 2>&1
+#@ [Sicurezza] Scadenza dei token dell'AI | Ogni giorno alle 7:10 | Avvisa sul telefono 30, 7 e 1 giorno prima che scada il token dell'AI dei job automatici
+10 7 * * * hs-run ai-token-check bin/ai-token-check >> .local/state/ai-token-check.log 2>&1

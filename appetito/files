@@ -50,6 +50,8 @@ device/edge/debian/owners-check
 device/edge/debian/apt-autoupdate
 device/edge/debian/apt-unattended.conf
 device/edge/debian/update-apps
+device/edge/debian/hs-tool-sums
+device/edge/debian/owner-queue-check
 device/edge/debian/app-upgrade
 device/edge/debian/hs-docs-fetch
 device/edge/debian/hs-docs.list
@@ -199,6 +201,7 @@ appetito/private
 !device/edge/tests/gateway-core.sh
 !device/edge/tests/ops-auto-project.sh
 !device/edge/tests/watch-view.sh
+!device/edge/tests/ops-auto-map.sh
 !device/edge/debian/studio/CLAUDE.md
 !device/edge/debian/sumisura/*-prompt.md
 # --- Esclusi con la 584: test dei file tolti dalla copia (script di un Project specifico, mail, dashboard, Android)
@@ -208,3 +211,8 @@ appetito/private
 !device/edge/tests/mail*
 !device/edge/tests/dashboard*
 !device/edge/tests/restore-backup.sh
+# --- Esclusi con la 681: test di script fuori dalla copia (token AI dell'owner, firma e Release Android dei Project, app del telefono)
+!device/edge/tests/ai-token.sh
+!device/edge/tests/android-release.sh
+!device/edge/tests/sealedbox.sh
+!device/edge/tests/phone-apps-check.sh
