@@ -29,7 +29,7 @@ fi
 # "failed install: projects|caddy|sshd|other". Older lines without a reason stay valid.
 STAGE=""; PHASE=check; REASON=other
 trap 'rc=$?; [ -z "$STAGE" ] || rm -rf "$STAGE"
-	{ mkdir -p "$HOME/.local/state" && echo "$(date "+%F %T") $([ "$rc" = 0 ] && echo ok || echo "failed $PHASE: $REASON")" >> "$HOME/.local/state/deploy.log"; tail -n 500 "$HOME/.local/state/deploy.log" > /var/lib/edge-status/deploy.log 2>/dev/null; } || true
+	{ mkdir -p "$HOME/.local/state" && echo "$(date "+%F %T") $([ "$rc" = 0 ] && echo ok || echo "failed $PHASE: $REASON")" >> "$HOME/.local/state/deploy.log"; { tail -n 500 "$HOME/.local/state/deploy.log" > /var/lib/edge-status/deploy.log; } 2>/dev/null; } || true
 	exit "$rc"' EXIT
 if [ -n "${HS_DEPLOY_ROLLBACK:-}" ]; then
 	echo "deploy: returning to the previous version, checks not repeated" >&2
@@ -99,6 +99,7 @@ REASON=stage
 cp "$D/jobs-status" "$D/projects-issues-sync" "$D/projects-issue-apply" "$D/projects-publish-pending" "$D/projects-ci-watch" "$D/release-gate" "$D/owner-notify" "$D/app-upgrade" "$D/disk-eta" "$D/issues-autocommit" "$D/hs-monitor" "$D/ops-auto" "$D/ops-auto-model" "$D/ops-auto-card" "$D/ops-auto-log" "$D/ops-auto-request" "$D/proposals-card" \
 	"$D/ops-suggest" "$D/ops-suggest-index" "$D/ops-suggest-signals" "$D/attriti-signals" "$D/attriti" "$D/attriti-card" "$D/owner-queue-check" "$D/issues-triage" "$D/gateway-sync" "$D/claude-usage" "$D/check-nightly" "$D/ai-run" "$D/ai-api" "$D/ai-delegate" "$D/questions-suggest" "$D/questions-recheck" "$D/questions-recheck-ai" "$D/ops-refresh" "$STAGE/bin/"
 cpo "$D/ai-token-set" "$D/ai-token-check" "$STAGE/bin/"
+cpo "$D/hs-sealedbox" "$D/android-signing" "$D/android-release-run" "$STAGE/lbin/"
 cp "$D/tls-renew" "$D/caddy-reload" "$D/radicale-backup" "$D/state-backup" "$D/repo-backup" "$D/hs-skill-fetch" \
 	"$D/apt-autoupdate" "$D/restart-stale" "$D/restart-tailscaled" "$D/update-apps" "$D/hs-advisories" "$D/claude-update-all" "$D/brain-refresh" "$D/backup-all" "$D/sessions-refresh" "$D/log-trim-system" \
 	"$D/tracker-setup" "$D/tracker-passwd" "$D/brain-setup" "$D/radicale-setup" "$D/owners-check" "$D/ports-check" "$D/ssh-login-watch" "$D/ntfy-setup" "$D/hs-docs-fetch" "$D/hs-scanner-fetch" "$D/hs-tool-sums" "$D/project-run" "$D/project-tools" "$D/project-cd" "$D/apps-idle" "$D/deploy-worker" "$STAGE/sbin/"
@@ -107,7 +108,7 @@ cpo "$D/vaultwarden-backup" "$D/library-backup" "$D/sumisura-backup" "$D/vaultwa
 	"$D/mail-setup" "$D/mail-fetch" "$D/mail-send" "$D/mail-digest" "$D/sumisura-vault" "$D/sumisura-tailor" "$D/studio-setup" "$D/studio-vault" "$D/studio-app-setup" "$D/studio-backup" "$D/studio-autocommit" \
 	"$D/studio-calendar-sync" "$D/studio-leetcode" "$D/studio-week" "$STAGE/sbin/"
 cpo "$D/edge-watch" "$D/dashboard-stats" "$D/rotate-secrets" "$D/phone-apps-check" "$STAGE/bin/"
-cp "$D/hs-run" "$D/hs-notify" "$D/hs-runlog" "$D/hs-setting" "$D/hs-security-enabled" "$D/vault-autocommit" "$D/brain-sort" "$D/brain-digest" "$D/brain-cal" "$D/brain-propose" "$D/issues-housekeep" "$D/issues-lint" "$D/issues-next-id" "$D/issues-similar" "$D/issues-new" "$D/issues-context" "$D/gateway-projects" "$D/projects-publish" "$D/hs-sealedbox" "$D/android-signing" "$D/android-release-run" "$D/hs-attribution" "$D/hs-on-android" "$D/hs-secrets" "$D/projects-git" "$D/project-worktree" "$D/project-issue-body" "$D/brain-usage" "$D/log-trim" "$D/ai-run" "$D/ai-api" "$D/ai-delegate" "$STAGE/lbin/"
+cp "$D/hs-run" "$D/hs-notify" "$D/hs-runlog" "$D/hs-setting" "$D/hs-security-enabled" "$D/vault-autocommit" "$D/brain-sort" "$D/brain-digest" "$D/brain-cal" "$D/brain-propose" "$D/issues-housekeep" "$D/issues-lint" "$D/issues-next-id" "$D/issues-similar" "$D/issues-new" "$D/issues-context" "$D/gateway-projects" "$D/projects-publish" "$D/hs-attribution" "$D/hs-on-android" "$D/hs-secrets" "$D/projects-git" "$D/project-worktree" "$D/project-issue-body" "$D/brain-usage" "$D/log-trim" "$D/ai-run" "$D/ai-api" "$D/ai-delegate" "$STAGE/lbin/"
 cpo "$D/mail-inbox-move" "$D/sumisura-fetch-url" "$STAGE/lbin/"
 cp "$D"/brain/* "$STAGE/brain/"
 cp "$D"/questions/* "$STAGE/questions/"
