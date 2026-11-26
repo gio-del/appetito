@@ -244,6 +244,39 @@ if (process.argv[2] === '--disk-eta-test') {
   process.exit(0);
 }
 
+// ---------- mail bridge canary (issue 693) ----------
+// mail-canary (root) writes the result of the daily end-to-end check of the mail bridge. One finding per new failure
+// (lastError.at newer than the last one reported, kept in the state): an open issue gets one comment per failed check,
+// not one an hour. Only fixed fields are used: the category from a closed list, the reason cut and on one line.
+const MAIL_BRIDGE = process.env.HS_MAIL_BRIDGE || '/var/lib/edge-status/mail-bridge.json';
+const MAIL_TODO = {
+  autorizzazione: "Lo script nel tuo account Google rifiuta il segreto o chiede l'accesso: va ripubblicato dall'owner (pagina Mail del tracker: copia lo script, nuova versione dello stesso deployment, «Chi ha accesso: Chiunque»). Solo l'owner può farlo.",
+  script: "Errore dello script Apps Script, o script pubblicato più vecchio della versione che il server conosce (allora la pagina Mail del tracker mostra «Aggiorna lo script»: passo dell'owner). Guarda `error` e `scriptVersion` in `/var/lib/mail-status/status.json`.",
+  timeout: 'Google non ha risposto entro 120 s. Di solito passa da sé: il controllo riprova dopo 2 ore (al massimo 3 volte al giorno). Se si ripete, controlla la rete del server (DNS di AdGuard, Tailscale) e se fallisce anche `mail-fetch`.',
+  rete: 'Il server non raggiunge Google (DNS o rete). Il controllo riprova dopo 2 ore. Controlla AdGuard (DNS upstream), la connessione del telefono e se fallisce anche `mail-fetch` (`/var/lib/edge-status/jobs.json`).',
+  'non arrivata': "La mail di controllo è partita ma `list` non l'ha restituita entro 30 minuti. Cause probabili: `mail-fetch` fermo (`/var/lib/edge-status/jobs.json`), un filtro di Gmail che sposta o cancella le mail all'indirizzo +edge, la ricerca dello script (`to:`/`deliveredto:`) che non la trova più.",
+};
+function mailBridge(j, state) {
+  if (!j || typeof j !== 'object' || j.ok !== false || !j.lastError || typeof j.lastError !== 'object') return [];
+  const at = j.lastError.at;
+  if (!Number.isInteger(at) || at <= (state.mailBridgeAt || 0)) return [];
+  state.mailBridgeAt = at;
+  const cat = Object.prototype.hasOwnProperty.call(MAIL_TODO, j.lastError.category) ? j.lastError.category : 'script';
+  const reason = String(j.lastError.reason || '').replace(/[\u0000-\u001f\u007f`]/g, ' ').slice(0, 200);
+  const owner = cat === 'autorizzazione' || /Aggiorna lo script|alla versione \d/.test(reason);
+  return [{
+    fp: 'mail-bridge', title: 'Il ponte mail non funziona', detail: '', labels: 'mail',
+    blocked: owner ? 'user (ripubblicare lo script mail dal tuo account Google)' : '',
+    what: `Il controllo quotidiano del ponte mail (\`mail-canary\`, issue 693: il server si manda una mail all'indirizzo +edge e la riprende con \`list\`) è fallito il ${stamp(new Date(at * 1000))}.\n\n- categoria: **${cat}**\n- motivo: ${reason || 'n/d'}\n\n**Cosa fare**: ${MAIL_TODO[cat]} Stato in \`/var/lib/edge-status/mail-bridge.json\` (card «Ponte mail»). Non leggere le mail né il vault: bastano lo stato e gli esiti dei job. Chiudi la issue quando la card torna verde.${owner ? `\n\n## Per te\n\n- [ ] (HITL) Dal telefono o dal PC: pagina Mail del tracker, «Copia lo script», incollalo nel progetto Apps Script del tuo account e pubblica una nuova versione dello stesso deployment (stesso URL). Serve il tuo account Google.` : ""}`,
+  }];
+}
+// Test: hs-monitor --mail-bridge-test FILE, FILE = a list of mail-bridge.json objects read in turn; prints [fp, blocked].
+if (process.argv[2] === '--mail-bridge-test') {
+  const state = {};
+  for (const j of JSON.parse(fs.readFileSync(process.argv[3], 'utf8'))) console.log(JSON.stringify(mailBridge(j, state).map(f => [f.fp, f.blocked])));
+  process.exit(0);
+}
+
 // ---------- nightly check of main (issue 142) ----------
 // bin/check-nightly runs device/edge/check on a clean clone of main and writes CHECK_STATE. Each red run
 // is one finding (fingerprint check-main): the first opens the issue, the next red nights add a comment
@@ -599,6 +632,26 @@ function brainStatus(raw) {
     f('tool negati', tools.join(', ')), f('categoria dell\'errore', cat)]
     .concat(stage || sub || errb !== null ? [f('dove è fallito', stage), f('tipo di risultato', sub), f('byte su stderr', errb)] : []).join('\n');
 }
+// Same for brain-filoni (issue 691): counts and fixed words only; the errors themselves are on the tracker's Filoni page.
+const BRAIN_FILONI_STATUS = process.env.HS_BRAIN_FILONI_STATUS || '/var/lib/brain-status/brain-filoni.json';
+function brainFiloniStatus(raw) {
+  let j; try { j = JSON.parse(raw); } catch { return ''; }
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return '';
+  const int = v => Number.isInteger(v) && v >= 0 && v <= 1e6 ? v : null;
+  const f = (k, v) => `- ${k}: ${v === null || v === undefined || v === '' ? 'n/d' : v}`;
+  return ['Stato strutturato scritto da `brain-filoni` (`/var/lib/brain-status/brain-filoni.json`; solo campi fissi, validati da `hs-monitor`, mai testo del vault):',
+    f('data', /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(j.date) ? j.date : null),
+    f('esito', j.outcome === 'ok' || j.outcome === 'failed' ? j.outcome : null),
+    f('dove è fallito', ['validazione', 'scrittura'].includes(j.stage) ? j.stage : null),
+    f('filoni', int(j.filoni)), f('errori nelle note (elencati nella pagina Filoni del tracker)', int(j.errori)),
+    f('viste «Prossimi passi» riscritte', int(j.hub_aggiornati)), f('Radicale leggibile', j.radicale === true ? 'sì' : j.radicale === false ? 'no' : null)].join('\n');
+}
+function brainStateFor(name) {
+  const [file, fn] = { 'brain-sort': [BRAIN_STATUS, brainStatus], 'brain-filoni': [BRAIN_FILONI_STATUS, brainFiloniStatus] }[name] || [];
+  if (!fn) return '';
+  try { return fn(fs.readFileSync(file, 'utf8').slice(0, 4000)); } catch { return ''; }
+}
+if (process.argv[2] === '--brain-filoni-status-test') { console.log(brainFiloniStatus(fs.readFileSync(process.argv[3], 'utf8'))); process.exit(0); }
 if (process.argv[2] === '--brain-status-test') { console.log(brainStatus(fs.readFileSync(process.argv[3], 'utf8'))); process.exit(0); }
 let files = [];
 try { files = fs.readdirSync(EVENTS).filter(f => !f.startsWith('.')).sort().slice(0, 50); } catch {}
@@ -619,7 +672,7 @@ for (const f of files) {
     what: `Il job pianificato \`${head.name}\` (utente ${s.uid === 0 ? 'root' : s.uid === myUid ? ME : 'brain'}) è uscito con codice ${head.rc} alle ${when}${head.rc === '124' ? ' (timeout)' : ''}. I job e i loro orari sono nei file cron del repo (\`device/edge/debian/crontab-user\`, \`crontab-brain\`, \`cron.d-home-server\`).`,
     detail: trusted ? rest.join('\n---\n') : '',
     brain: !trusted,
-    brainState: !trusted && head.name === 'brain-sort' ? (() => { try { return brainStatus(fs.readFileSync(BRAIN_STATUS, 'utf8').slice(0, 4000)); } catch { return ''; } })() : '',
+    brainState: !trusted ? brainStateFor(head.name) : '',
   });
 }
 
@@ -684,6 +737,7 @@ found.push(...nightlyCheck(readJson(CHECK_STATE, null), st));
 found.push(...deployDriftProbe());
 try { found.push(...thermal(parseHistory(fs.readFileSync(HISTORY, 'utf8')), Date.now())); } catch {}
 found.push(...diskEta(readJson(DISK_ETA, null)));
+found.push(...mailBridge(readJson(MAIL_BRIDGE, null), st));
 
 const adv = advisories(readJson(ADVISORIES, null), Date.now(), fp => withFp(fp).length > 0);
 found.push(...adv.found);

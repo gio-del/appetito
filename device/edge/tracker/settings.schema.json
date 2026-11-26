@@ -536,6 +536,51 @@
     "hint": "Spegni per non ricevere il riepilogo di sabato e domenica.",
     "desc": "Se spento, il riepilogo non parte di sabato e domenica. Gli avvisi urgenti (batteria quasi scarica) partono comunque. Se nel vault «Impostazioni/Second brain.md» c’è una riga «Weekend», vale quella: qui sotto leggi cosa è in uso, e se la mail salta ti arriva un avviso."
   },
+  "HS_FILONI_MODEL": {
+    "type": "enum",
+    "values": [
+      "default",
+      "opus",
+      "sonnet",
+      "haiku"
+    ],
+    "default": "haiku",
+    "group": "Second brain",
+    "level": "advanced",
+    "labels": {
+      "default": "predefinito dell'account",
+      "opus": "Opus",
+      "sonnet": "Sonnet",
+      "haiku": "Haiku"
+    },
+    "label": "Modello per i riassunti delle sessioni",
+    "hint": "Modello che riassume le sessioni Claude del server nei filoni.",
+    "desc": "Il modello AI che riassume ogni sessione di Claude Code sul server (ferma da 2 ore) in una nota del filone nel vault. Haiku basta: è un riassunto breve."
+  },
+  "HS_FILONI_QUOTA_MAX": {
+    "type": "int",
+    "min": 10,
+    "max": 95,
+    "default": 80,
+    "unit": "%",
+    "group": "Second brain",
+    "level": "advanced",
+    "label": "Quota settimanale massima dei riassunti",
+    "hint": "Oltre questo uso del piano i riassunti delle sessioni aspettano.",
+    "desc": "Sopra questo uso settimanale del piano AI i riassunti delle sessioni del server aspettano (riprendono da soli quando la quota si libera)."
+  },
+  "HS_FILONI_REMOTE_IDLE_H": {
+    "type": "int",
+    "min": 1,
+    "max": 168,
+    "default": 12,
+    "unit": "ore",
+    "group": "Second brain",
+    "level": "advanced",
+    "label": "Continua dal telefono: chiusura per inattività",
+    "hint": "Ore senza attività prima di chiudere una sessione aperta dal telefono.",
+    "desc": "Le sessioni Claude avviate con «Continua dal telefono» dalla pagina Filoni si chiudono da sole dopo queste ore senza attività (né messaggi né output). La sessione ops non viene mai chiusa."
+  },
   "HS_OPS_REFRESH_IDLE_MIN": {
     "type": "int",
     "min": 5,

@@ -174,7 +174,8 @@ async function main() {
   const env = { ...process.env, TRACKER_PHONE_STATUS: phoneFile, TRACKER_PHONE_MARKS: phoneMarks, TRACKER_PROJECTS_ISSUES: pjFile, TRACKER_JOBS_STATUS: jobsFile, TRACKER_PROJECTS_WRITES: path.join(tmp, 'writes'), TRACKER_DEPLOY_LOG: deployLog, TRACKER_RELEASE_STATE: relFile, TRACKER_RELEASE_REQ: path.join(tmp, "rreq"), TRACKER_ORIGINS: `http://127.0.0.1:${port}`, TRACKER_REPO: fixture(), TRACKER_STATE: stateDir(pw), TRACKER_PORT: String(port),
     TRACKER_SETTINGS: path.join(tmp, 'settings.env'), TRACKER_SUGGESTIONS: path.join(tmp, 'sugg'), TRACKER_QUEUE_CONFIG: path.join(tmp, 'queue.json'), TRACKER_AUTO_STATUS: path.join(tmp, 'none'),
     TRACKER_AUTO_REQUEST: path.join(tmp, 'auto-req.json'), HS_QUEUE_PROJECTS_JSON: pjFile, HS_PROJECTS_FILE: pjList, TRACKER_AUTO_LOG: path.join(tmp, 'none'), TRACKER_AUTO_USAGE: path.join(tmp, 'usage-recent.json'),
-    TRACKER_PRS_TO_MERGE: path.join(tmp, 'none'), TRACKER_MAIL_SETUP: path.join(tmp, 'mail-setup'), TRACKER_MAIL_STATUS: path.join(tmp, 'mail-status') };
+    TRACKER_PRS_TO_MERGE: path.join(tmp, 'none'), TRACKER_MAIL_SETUP: path.join(tmp, 'mail-setup'), TRACKER_MAIL_STATUS: path.join(tmp, 'mail-status'), TRACKER_FILONI: path.join(tmp, 'filoni.json'), TRACKER_FILONI_REMOTE: path.join(tmp, 'filoni-remote') };
+  fs.mkdirSync(env.TRACKER_FILONI_REMOTE);
   const srv = spawn(process.execPath, [path.join(__dirname, '..', 'tracker', 'server.js')], { env, stdio: ['ignore', 'ignore', 'inherit'] });
   kids.push(srv);
   const base = `http://127.0.0.1:${port}`;
@@ -1135,14 +1136,234 @@ async function main() {
     else console.log(`ok mail (${k.name}): passi, Salva con tocchi ripetuti, collegato con +edge, prova una volta sola, nessun overflow`);
   }
 
+  // Filoni (issue 692): lista a righe per direzione (sotto-filoni sotto il padre, archiviati chiusi), ricerca, «Cosa ti aspetta» (da guardare,
+  // prossimi passi di tutti, senza filone), sul computer lista e filone affiancati, cronologia dal più recente col filo delle sessioni, dettaglio
+  // al tocco, collegamenti come chip che portano al nodo, Apri (nuova sessione) / Riprendi (l'ultima, con data e riassunto; disattivati sul
+  // telefono), «Continua dal telefono» solo con remote, dati vecchi, file assente o illeggibile, niente HTML dai dati; screenshot per l'owner
+  // (filoni-*.png) a 1280, 1920 e 390 px, chiaro e scuro.
+  {
+    const errs = [], ff = env.TRACKER_FILONI, hostile = '<img src=x onerror="window.__pwn=1"> & {{x}}';
+    const S = (id, data, titolo, extra = {}) => ({ tipo: 'sessione', data, id, titolo, percorso: `Projects/AI-GENIE/Sessioni/${data.slice(0, 10)} ${id.slice(0, 8)}.md`,
+      dettaglio: { obiettivo: 'Obiettivo ' + titolo, fatto: ['fatto uno', hostile], decisioni: ['deciso'], aperto: [], prossimo_passo: 'passo dopo', file: ['sez3.tex'],
+        stato_riassunto: 'ok', macchina: 'pc', cartella: '~/Projects/AI-GENIE', inizio: data, fine: data }, link: [], ...extra });
+    const tl = [
+      { tipo: 'mail', data: '2026-11-21', id: '2026-11-21 Richiesta revisione', titolo: 'Richiesta revisione', percorso: 'Projects/AI-GENIE/Mail/2026-11-21 Richiesta revisione.md',
+        dettaglio: { mittente: 'Di Nitto', oggetto: 'Richiesta revisione', smistata: 'auto', motivo: 'parla del questionario' }, link: [] },
+      S('aaaaaaaa-1111-2222-3333-444444444444', '2026-11-22T10:00', 'Prima lettura', { link: [{ tipo: 'innescata_da', verso: '[[Mail/2026-11-21 Richiesta revisione]]' }] }),
+      { tipo: 'nota', data: '2026-11-22T18:00', id: 'registro-202611221800-9', titolo: 'Nota: ' + hostile, percorso: null, dettaglio: {}, link: [] },
+      S('bbbbbbbb-1111-2222-3333-444444444444', '2026-11-23T10:02', 'Revisione sez. 3-4', { link: [{ tipo: 'continua', verso: 'aaaaaaaa-1111-2222-3333-444444444444' }, { tipo: 'altro_filone', verso: 'paper-riegel' }] }),
+      S('cccccccc-1111-2222-3333-444444444444', '2026-11-24T18:40', 'Ultima, finita male', { link: [{ tipo: 'riprende', verso: 'bbbbbbbb-1111-2222-3333-444444444444' }, { tipo: 'continua', verso: 'deadbeef' }] }),
+    ];
+    tl[4].dettaglio.stato_riassunto = 'errore: trascritto assente';
+    const F = (id, nome, o = {}) => ({ id, nome, stato: 'attivo', parent: null, direzione: 'lavoro', inizio: '2026-11-01', fine: null, ambiente: 'vscode-claude', correlati: [], correlati_non_risolti: [],
+      cartella: `Projects/${nome}`, hub: `Projects/${nome}/${nome}.md`, workspace: [{ macchina: 'pc', percorso: '~/Projects/' + nome }], persone: [], parole_chiave: [],
+      conteggi: { mail_nuove: 0, task_aperti: 0, sessioni: 0, sessioni_in_errore: 0 }, ultima_sessione: null, task: [], timeline: [], ...o });
+    const data = (min, extra = {}) => ({ aggiornato: new Date(Date.now() - min * 60000).toISOString(), errori: ['Projects/X/X.md: id mancante'], radicale: true,
+      senza_filone: [{ titolo: 'Rispondere al recruiter', scadenza: '2026-12-01', origine: 'Archive/Inbox/2026-11/x.md', uid: 'u1' }],
+      filoni: [
+        F('ai-genie', 'AI-GENIE', { correlati: ['paper-riegel'], correlati_non_risolti: ['Vecchio appunto'], persone: ['[[Di Nitto]]'],
+          conteggi: { mail_nuove: 2, task_aperti: 1, sessioni: 3, sessioni_in_errore: 1 },
+          ultima_sessione: { id: 'cccccccc-1111-2222-3333-444444444444', fine: '2026-11-24T18:40', riassunto: 'Revisione sez. 3-4; deciso di chiedere al prof i dati', stato_riassunto: 'ok' },
+          task: [{ titolo: 'Mandare i commenti', scadenza: '2026-11-28', origine: null, uid: 't1' }], timeline: tl, ...extra }),
+        F('home-server', 'Home server', { direzione: 'server', ambiente: 'terminale-claude', timeline: [{ tipo: 'nota', data: '2026-11-20', id: 'r1', titolo: 'avvio', percorso: null, dettaglio: {}, link: [] }] }),
+        F('appetito', 'Appetito', { parent: 'home-server', direzione: 'server', conteggi: { mail_nuove: 0, task_aperti: 3, sessioni: 1, sessioni_in_errore: 0 } }),
+        F('pausa', hostile, { stato: 'in pausa', hub: '../../etc/passwd.md' }),
+        F('paper-riegel', 'Paper Riegel', { stato: 'archiviato', cartella: 'Archive/Projects/Paper Riegel', hub: 'Archive/Projects/Paper Riegel/Paper Riegel.md' }),
+      ] });
+    const write = j => fs.writeFileSync(ff, typeof j === 'string' ? j : JSON.stringify(j));
+    const goto = async u => { for (const url of ['about:blank', `${base}/${u}`]) { const l = c.once('Page.loadEventFired'); await c.send('Page.navigate', { url }); await l; } }; // via about:blank: a hash-only change fires no load
+    const snap = async name => fs.writeFileSync(path.join(SHOTS, `filoni-${name}.png`), Buffer.from((await c.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })).data, 'base64'));
+    // API: list without timelines, detail with obsidian URLs only from valid vault paths, 404 for an unknown id.
+    write(data(3));
+    const api = async u => { const r = await fetch(base + u, { headers: { cookie } }); return { s: r.status, j: await r.json() }; };
+    let a = await api('/api/filoni');
+    if (a.s !== 200 || a.j.stale || a.j.eta_min !== 3 || a.j.filoni.length !== 5 || a.j.filoni.some(f => 'timeline' in f)) errs.push('api lista: ' + JSON.stringify(a).slice(0, 300));
+    if (a.j.filoni.find(f => f.id === 'pausa')?.hub_url !== null) errs.push('hub_url da un percorso non valido');
+    if (a.j.filoni.find(f => f.id === 'ai-genie')?.hub_url !== 'obsidian://open?vault=Vault&file=Projects%2FAI-GENIE%2FAI-GENIE.md') errs.push('hub_url: ' + a.j.filoni.find(f => f.id === 'ai-genie')?.hub_url);
+    a = await api('/api/filoni/ai-genie');
+    if (a.s !== 200 || a.j.filone.timeline.length !== 5 || a.j.filone.timeline[2].url !== null || !/^obsidian:\/\/open\?vault=Vault&file=Projects%2FAI-GENIE%2FMail%2F/.test(a.j.filone.timeline[0].url)) errs.push('api dettaglio: ' + JSON.stringify(a).slice(0, 300));
+    if ((await api('/api/filoni/nessuno')).s !== 404) errs.push('id sconosciuto non 404');
+    if ((await fetch(base + '/api/filoni', {})).status !== 401) errs.push('api senza login');
+
+    for (const [w, h, mobile, dark] of [[1280, 800, false, false], [1280, 800, false, true], [1920, 1080, false, false], [390, 844, true, false], [390, 844, true, true]]) {
+      const tag = `${w}px ${dark ? 'scuro' : 'chiaro'}`, name = `${mobile ? 'telefono' : 'computer' + (w > 1280 ? '-' + w : '')}-${dark ? 'scuro' : 'chiaro'}`;
+      await c.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+      await c.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
+      await c.send('Emulation.setUserAgentOverride', { userAgent: mobile ? 'Mozilla/5.0 (Linux; Android 15; Pixel) Mobile Safari/537.36' : 'Mozilla/5.0 (X11; Linux x86_64) Chrome/140' });
+      write(data(3));
+      await goto('filoni.html');
+      if (!await waitFor(() => evaluate(`document.querySelectorAll('.fl-item').length > 0`))) { errs.push(tag + ': lista non caricata'); continue; }
+      const L = await evaluateRead(`(() => ({
+        heads: [...document.querySelectorAll('#fl-list > .fl-group > .fl-gh')].map(t => t.textContent),
+        groups: [...document.querySelectorAll('#fl-list > .fl-group')].map(g => [...g.querySelectorAll('.fl-nm')].map(t => t.textContent)),
+        sub: [...document.querySelectorAll('.fl-subs .fl-nm')].map(t => t.textContent),
+        arch: { open: document.querySelector('.fl-arch')?.open, sum: document.querySelector('.fl-arch summary')?.textContent, vis: !!document.querySelector('.fl-arch .fl-item')?.checkVisibility() },
+        badges: [...document.querySelector('a.fl-item[href="#ai-genie"]').querySelectorAll('.fl-n')].map(b => b.title + '=' + b.querySelector('.fl-nv').textContent),
+        last: document.querySelector('a.fl-item[href="#ai-genie"] .fl-last')?.textContent,
+        look: document.querySelector('.fl-look')?.textContent || '', passi: [...document.querySelectorAll('#fl-over > .fl-block:not(.fl-look, .fl-loose) .fl-task')].map(t => t.textContent),
+        over: !!document.getElementById('fl-over').checkVisibility(), list: !!document.getElementById('fl-list').checkVisibility(),
+        loose: document.querySelector('.fl-loose')?.textContent || '', upd: document.querySelector('.fl-upd')?.textContent || '', errs: document.querySelector('.fl-errs summary')?.textContent || '',
+        pwn: window.__pwn, img: document.querySelectorAll('main img').length, hostile: [...document.querySelectorAll('.fl-nm')].some(t => t.textContent.startsWith('<img')),
+        wide: document.documentElement.scrollWidth > innerWidth, nav: document.querySelector(innerWidth <= 760 ? '#bnav [data-nav=filoni]' : '#app')?.getAttribute(innerWidth <= 760 ? 'aria-current' : 'id'),
+        board: !!document.querySelector('.fl-nav a[href="index.html"] svg.ic'), lbl: !!document.querySelector('.top .lbl') }))()`);
+      if (L.heads.join() !== 'Lavoro,Server') errs.push(`${tag}: direzioni ${L.heads}`);
+      if (JSON.stringify(L.groups) !== JSON.stringify([['AI-GENIE', hostile], ['Home server', 'Appetito']])) errs.push(`${tag}: gruppi ${JSON.stringify(L.groups)}`);
+      if (L.sub.join() !== 'Appetito') errs.push(`${tag}: sotto-filoni ${L.sub}`);
+      if (L.arch.open || L.arch.vis || !/Archiviati · 1/.test(L.arch.sum)) errs.push(`${tag}: archiviati ${JSON.stringify(L.arch)}`);
+      if (L.badges.join('|') !== '1 sessione senza riassunto=1|2 mail nuove=2|1 task aperto=1') errs.push(`${tag}: contatori ${L.badges}`);
+      if (!/24 nov.*Revisione sez\. 3-4/.test(L.last || '')) errs.push(`${tag}: ultima sessione «${L.last}»`);
+      if (!/AI-GENIE.*2 mail nuove.*1 sessione senza riassunto/.test(L.look)) errs.push(`${tag}: da guardare «${L.look}»`);
+      if (L.passi.length !== 1 || !/^Mandare i commenti.*28 nov.*AI-GENIE/.test(L.passi[0])) errs.push(`${tag}: prossimi passi di tutti ${JSON.stringify(L.passi)}`);
+      if (!L.over || !L.list) errs.push(`${tag}: lista o «Cosa ti aspetta» nascosti`);
+      if (!/Senza filone · 1/.test(L.loose) || !/Rispondere al recruiter/.test(L.loose)) errs.push(`${tag}: senza filone «${L.loose}»`);
+      if (!/Aggiornato 3 min fa/.test(L.upd) || !/1 problema/.test(L.errs)) errs.push(`${tag}: freschezza «${L.upd}» «${L.errs}»`);
+      if (L.pwn || L.img || !L.hostile) errs.push(`${tag}: HTML dai dati (${JSON.stringify({ pwn: L.pwn, img: L.img, hostile: L.hostile })})`);
+      if (L.wide) errs.push(`${tag}: scroll orizzontale nella lista`);
+      if (mobile && L.nav !== 'page') errs.push(`${tag}: «Filoni» non è la voce corrente della barra`);
+      if (!mobile && (!L.board || L.lbl)) errs.push(`${tag}: barra in alto senza «Board» con icona (o con l'etichetta rotta)`);
+      await snap(`lista-${name}`);
+      await evaluate(`document.querySelector('.fl-arch').open = true, 0`);
+      if (!await evaluate(`document.querySelector('.fl-arch a.fl-item[href="#paper-riegel"]').checkVisibility()`)) errs.push(`${tag}: archiviato non visibile dopo l'apertura`);
+      await evaluate(`document.querySelector('.fl-arch').open = false, 0`);
+      // search: «/» focuses it, a sub-filone is found with its parent, Esc clears
+      if (!mobile) {
+        await evaluate(`document.body.focus(), document.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true })), 0`);
+        if (!await evaluate(`document.activeElement === document.getElementById('fl-q')`)) errs.push(`${tag}: «/» non porta alla ricerca`);
+      }
+      await evaluate(`(() => { const q = document.getElementById('fl-q'); q.value = 'appet'; q.dispatchEvent(new Event('input')); return 0; })()`);
+      const found = await evaluate(`[...document.querySelectorAll('#fl-list .fl-item')].filter(a => a.checkVisibility()).map(a => a.dataset.id).join()`);
+      if (found !== 'home-server,appetito') errs.push(`${tag}: ricerca «appet» → ${found}`);
+      await evaluate(`document.getElementById('fl-q').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })), 0`);
+      if (await evaluate(`document.querySelectorAll('#fl-list .fl-item').length`) !== 5) errs.push(`${tag}: Esc non svuota la ricerca`);
+
+      // one filone
+      await evaluate(`document.querySelector('a.fl-item[href="#ai-genie"]').click(), 0`);
+      if (!await waitFor(() => evaluate(`!document.getElementById('fl-detail').hidden && document.querySelectorAll('.fl-node').length === 5`))) { errs.push(tag + ': filone non aperto'); continue; }
+      await waitFor(() => evaluate(`document.querySelectorAll('.fl-thread').length === 2`), 3000);
+      const D = await evaluateRead(`(() => ({
+        order: [...document.querySelectorAll('.fl-node')].map(n => n.dataset.i).join(),
+        titles: [...document.querySelectorAll('.fl-node .fl-title')].map(t => t.textContent),
+        shut: [...document.querySelectorAll('.fl-det')].every(d => d.hidden),
+        apri: (document.querySelector('.fl-acts a.btn.primary') || {}).href || '', apriOff: !!document.querySelector('.fl-acts button.btn.primary:disabled'),
+        rip: [...document.querySelectorAll('.fl-acts a.btn')].map(x => x.href).find(h => /resume/.test(h)) || '', acts: document.querySelector('.fl-acts').textContent,
+        hub: [...document.querySelectorAll('.fl-head a')].map(x => x.href).find(h => h.startsWith('obsidian:')) || '',
+        hint: document.querySelector('.fl-actmsg').textContent, remote: !!document.querySelector('.fl-remote'),
+        chips: [...document.querySelectorAll('.fl-chips')].map(p => p.textContent),
+        links: [...document.querySelectorAll('.fl-node')].map(n => [...n.querySelectorAll('.fl-links .fl-chip')].map(x => x.tagName[0] + ':' + x.textContent).join('|')),
+        bad: document.querySelector('.fl-node[data-i="4"]').classList.contains('bad'),
+        threads: [...document.querySelectorAll('.fl-thread')].map(t => t.classList.contains('t-rip') ? 'rip' : 'cont').sort().join(),
+        list: !!document.getElementById('fl-list').checkVisibility(), cur: document.querySelector('.fl-item[aria-current=page]')?.dataset.id || '', over: !!document.getElementById('fl-over').checkVisibility(),
+        pwn: window.__pwn, img: document.querySelectorAll('main img').length,
+        wide: document.documentElement.scrollWidth > innerWidth, small: innerWidth <= 760 ? [...document.querySelectorAll('.fl-row, .fl-acts .btn, .fl-back')].filter(b => b.getBoundingClientRect().height < 43.5).length : 0 }))()`);
+      if (D.order !== '4,3,2,1,0') errs.push(`${tag}: ordine ${D.order}`);
+      if (D.titles[0] !== 'Ultima, finita male' || D.titles[4] !== 'Richiesta revisione' || D.titles[2] !== 'Nota: ' + hostile) errs.push(`${tag}: titoli ${D.titles}`);
+      if (!D.shut) errs.push(`${tag}: dettaglio aperto senza tocco`);
+      if (mobile) { if (D.apri || D.rip || !D.apriOff || !/solo dal PC/.test(D.hint)) errs.push(`${tag}: Apri sul telefono ${JSON.stringify(D)}`); }
+      else if (D.apri !== 'filone://ai-genie?env=vscode-claude' || D.rip !== 'filone://ai-genie?resume=1' || D.apriOff) errs.push(`${tag}: Apri/Riprendi ${D.apri} ${D.rip}`);
+      // Apri says it starts a new session and where; Riprendi names the session it continues (date + one-liner).
+      if (!/Apri.*Nuova sessione.*VS Code con Claude.*~\/Projects\/AI-GENIE.*Riprendi.*L'ultima sessione, 24 nov 18:40.*Revisione sez\. 3-4; deciso di chiedere al prof i dati/.test(D.acts)) errs.push(`${tag}: testo di Apri/Riprendi «${D.acts}»`);
+      if (D.hub !== 'obsidian://open?vault=Vault&file=Projects%2FAI-GENIE%2FAI-GENIE.md') errs.push(`${tag}: nota hub ${D.hub}`);
+      if (D.remote) errs.push(`${tag}: «Continua dal telefono» senza remote`);
+      if (!D.chips.some(t => /Correlati.*Paper Riegel.*Vecchio appunto/.test(t)) || !D.chips.some(t => /Persone.*Di Nitto/.test(t))) errs.push(`${tag}: chip ${D.chips}`);
+      const wantLinks = ['B:riprende → #bbbbbbbb|S:continua → #deadbeef (non trovato)', 'B:continua → #aaaaaaaa|B:anche in Paper Riegel|B:ripresa da ← #cccccccc', '',
+        'B:innescata da → Richiesta revisione|B:continuata da ← #bbbbbbbb', 'B:ha innescato ← #aaaaaaaa'];
+      if (JSON.stringify(D.links) !== JSON.stringify(wantLinks)) errs.push(`${tag}: collegamenti ${JSON.stringify(D.links)}`);
+      if (D.threads !== 'cont,rip') errs.push(`${tag}: filo delle sessioni «${D.threads}»`);
+      if (!D.bad) errs.push(`${tag}: sessione in errore non segnata`);
+      if (mobile ? D.list || D.over : !D.list || D.cur !== 'ai-genie' || D.over) errs.push(`${tag}: riquadri col filone aperto ${JSON.stringify({ list: D.list, cur: D.cur, over: D.over })}`);
+      if (D.pwn || D.img) errs.push(`${tag}: HTML dai dati nel filone`);
+      if (D.wide) errs.push(`${tag}: scroll orizzontale nel filone`);
+      if (D.small) errs.push(`${tag}: ${D.small} bersagli sotto 44 px`);
+      // detail on tap, chip jumps to the node and opens it
+      await evaluate(`document.querySelector('.fl-node[data-i="3"] .fl-row').click(), 0`);
+      const det = await evaluate(`(() => { const n = document.querySelector('.fl-node[data-i="3"]'); return { exp: n.querySelector('.fl-row').getAttribute('aria-expanded'), vis: !n.querySelector('.fl-det').hidden, t: n.querySelector('.fl-det').textContent }; })()`);
+      if (det.exp !== 'true' || !det.vis || !/Obiettivo.*Obiettivo Revisione sez\. 3-4.*Fatto.*fatto uno.*<img src=x.*Prossimo passo.*passo dopo.*File toccati.*sez3\.tex/.test(det.t)) errs.push(`${tag}: dettaglio sessione ${JSON.stringify(det)}`);
+      await evaluate(`document.querySelector('.fl-node[data-i="4"] .fl-row').click(), 0`);
+      if (!/Riassunto non riuscito: trascritto assente/.test(await evaluate(`document.querySelector('.fl-node[data-i="4"] .fl-det').textContent`))) errs.push(`${tag}: errore del riassunto non mostrato`);
+      await evaluate(`[...document.querySelectorAll('.fl-node[data-i="3"] .fl-links .fl-chip')].find(x => /continua/.test(x.textContent)).click(), 0`);
+      if (!await waitFor(() => evaluate(`(() => { const n = document.querySelector('.fl-node[data-i="1"]'); const r = n.getBoundingClientRect(); return !n.querySelector('.fl-det').hidden && n.classList.contains('flash') && r.top >= 0 && r.top < innerHeight; })()`), 4000)) errs.push(`${tag}: il chip «continua» non porta al nodo`);
+      await evaluate(`document.querySelector('.fl-node[data-i="0"] .fl-row').click(), 0`);
+      if (!/Da.*Di Nitto.*Oggetto.*Richiesta revisione.*Smistata.*auto.*Perché qui.*parla del questionario/.test(await evaluate(`document.querySelector('.fl-node[data-i="0"] .fl-det').textContent`))) errs.push(`${tag}: dettaglio mail`);
+      // the thread follows the nodes when one opens (ResizeObserver): its top stays on the dot of the newer session
+      await sleep(300);
+      const th = await evaluate(`(() => { const t = document.querySelector('.fl-thread.t-rip'), d = document.querySelector('.fl-node[data-i="4"] .fl-dot').getBoundingClientRect(); return Math.abs(t.getBoundingClientRect().top - (d.top + d.height / 2)); })()`);
+      if (!(th < 2)) errs.push(`${tag}: il filo non segue i nodi (${th} px)`);
+      await evaluate(`document.querySelector('.fl-node[data-i="0"]').scrollIntoView({ block: 'end' }), 0`);
+      await sleep(800); await evaluate(`for (const s of document.querySelectorAll('.fl-main, .fl-pane')) s.scrollTo({ top: 0, behavior: 'instant' }); document.scrollingElement.scrollTo({ top: 0, behavior: 'instant' }), 0`); await sleep(300);
+      await snap(`filone-${name}`);
+      await evaluate(`document.querySelector('.fl-node[data-i="1"]').scrollIntoView({ block: 'start' }), 0`); await sleep(400);
+      await snap(`filone-cronologia-${name}`);
+      // related filone chip → that filone
+      await evaluate(`[...document.querySelectorAll('.fl-links .fl-chip')].find(x => /anche in/.test(x.textContent)).click(), 0`);
+      if (!await waitFor(() => evaluate(`location.hash === '#paper-riegel' && document.querySelector('.fl-head h1')?.textContent === 'Paper Riegel'`))) errs.push(`${tag}: chip «anche in» non apre il filone`);
+      await evaluate(`history.back(), 0`);
+      if (!await waitFor(() => evaluate(`location.hash === '#ai-genie' && document.querySelectorAll('.fl-node').length === 5`))) errs.push(`${tag}: Indietro non torna al filone`);
+    }
+    await c.send('Emulation.setUserAgentOverride', { userAgent: '' });
+    await c.send('Emulation.setEmulatedMedia', { features: [] });
+    await c.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    // «Continua dal telefono» (issue 694): only for a filone with an edge workspace (a top-level remote in the file is ignored);
+    // the tap posts to /api/filoni/<id>/remote and shows the state of the request (two taps: one request).
+    write(data(3, { remote: true }));
+    await goto('filoni.html#ai-genie');
+    if (!await waitFor(() => evaluate(`!!document.querySelector('.fl-acts')`)) || await evaluate(`!!document.querySelector('.fl-remote')`)) errs.push('remote: bottone per un filone solo-PC');
+    write(data(3, { workspace: [{ macchina: 'pc', percorso: '~/Projects/AI-GENIE' }, { macchina: 'edge', percorso: '~/ai-genie' }] }));
+    await goto('filoni.html#ai-genie');
+    if (!await waitFor(() => evaluate(`!!document.querySelector('.fl-remote')`))) errs.push('remote: bottone assente');
+    else {
+      await evaluate(`(() => { const b = document.querySelector('.fl-remote'); b.click(); b.click(); return 0; })()`);
+      if (!await waitFor(() => evaluate(`/In attesa: la sessione «ai-genie»/.test(document.querySelector('.fl-actmsg').textContent) && !document.querySelector('.fl-remote').disabled`))) errs.push('remote: ' + await evaluate(`document.querySelector('.fl-actmsg').textContent`));
+      const rq = JSON.parse(fs.readFileSync(path.join(env.TRACKER_FILONI_REMOTE, 'ai-genie.req.json'), 'utf8'));
+      fs.writeFileSync(path.join(env.TRACKER_FILONI_REMOTE, 'ai-genie.res.json'), JSON.stringify({ id: 'ai-genie', at: rq.at, stato: 'errore', sessione: '', motivo: 'claude non trovato nel PATH', handled: rq.at + 30 }));
+      await goto('filoni.html#ai-genie');
+      if (!await waitFor(() => evaluate(`/Non riuscito: claude non trovato nel PATH/.test(document.querySelector('.fl-actmsg').textContent)`))) errs.push('remote errore: ' + await evaluate(`document.querySelector('.fl-actmsg').textContent`));
+      await snap('remote-errore');
+      // on the phone: the remote button is the primary action and comes first; a long reason is shown whole, no overflow
+      const why = 'claude chiede conferma all\'avvio (fiducia nella cartella o login): aprilo una volta in ~/projects/library dalla sessione ops e rispondi';
+      fs.writeFileSync(path.join(env.TRACKER_FILONI_REMOTE, 'ai-genie.res.json'), JSON.stringify({ id: 'ai-genie', at: rq.at, stato: 'errore', sessione: '', motivo: why, handled: rq.at + 30 }));
+      await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      await c.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel) Mobile Safari/537.36' });
+      await goto('filoni.html#ai-genie');
+      if (!await waitFor(() => evaluate(`!!document.querySelector('.fl-actmsg.st-bad')`))) errs.push('remote telefono: errore non mostrato');
+      else {
+        const P = await evaluate(`(() => { const m = document.querySelector('.fl-actmsg'), b = document.querySelector('.fl-acts > .btn'); return { first: b.classList.contains('fl-remote') && b.classList.contains('primary') && !b.disabled,
+          text: m.textContent, whole: m.scrollWidth <= m.clientWidth + 1 && getComputedStyle(m).textOverflow !== 'ellipsis', wide: document.documentElement.scrollWidth > innerWidth }; })()`);
+        if (!P.first || P.text !== 'Non riuscito: ' + why || !P.whole || P.wide) errs.push('remote telefono: ' + JSON.stringify(P));
+        await snap('remote-errore-telefono');
+      }
+      await c.send('Emulation.setUserAgentOverride', { userAgent: '' });
+      await c.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    }
+    // stale, missing, unreadable
+    write(data(42));
+    await goto('filoni.html');
+    if (!await waitFor(() => evaluate(`/Dati di 42 min fa/.test(document.querySelector('.fl-alert.warn')?.textContent || '') && !document.querySelector('.fl-upd') && document.querySelectorAll('.fl-item').length > 0`))) errs.push('dati vecchi: ' + await evaluate(`document.getElementById('fl-fresh').textContent`));
+    await snap('vecchi');
+    write(data(16)); await goto('filoni.html#ai-genie');
+    if (!await waitFor(() => evaluate(`/Dati di 16 min fa/.test(document.querySelector('.fl-alert.warn')?.textContent || '') && document.querySelectorAll('.fl-node').length === 5`))) errs.push('dati vecchi nel filone');
+    write({ ...data(3), radicale: false }); await goto('filoni.html');
+    if (!await waitFor(() => evaluate(`/Radicale/.test(document.getElementById('fl-fresh').textContent) && !!document.querySelector('.fl-upd')`))) errs.push('radicale false non segnalato');
+    fs.rmSync(ff, { force: true }); await goto('filoni.html');
+    if (!await waitFor(() => evaluate(`/Nessun dato dei filoni/.test(document.querySelector('.fl-alert.bad')?.textContent || '') && !document.querySelector('.fl-item')`))) errs.push('file assente: ' + await evaluate(`document.getElementById('fl-fresh').textContent`));
+    await snap('assente');
+    write('{"filoni": ['); await goto('filoni.html#ai-genie');
+    if (!await waitFor(() => evaluate(`/illeggibili/.test(document.querySelector('.fl-alert.bad')?.textContent || '') && !!document.querySelector('.fl-back')`))) errs.push('file illeggibile');
+    write(data(3)); await goto('filoni.html#sconosciuto');
+    if (!await waitFor(() => evaluate(`/Filone non trovato/.test(document.getElementById('fl-msg').textContent)`))) errs.push('filone sconosciuto senza messaggio');
+    // desktop top bar of the board: «Filoni» next to Progetti
+    await goto('');
+    if (!await waitFor(() => evaluate(`!!document.querySelector('.actions a#filoni-link[href="filoni.html"] svg.ic')`))) errs.push('board: manca «Filoni» nella barra in alto');
+    if (errs.length) { failed++; console.log('FAIL filoni:'); for (const e of errs) console.log('    ' + e); }
+    else console.log(`ok filoni.html: lista per direzione, sotto-filoni, archiviati chiusi, ricerca, cosa ti aspetta, lista e filone affiancati, cronologia dal più recente col filo, dettaglio al tocco, chip di collegamento, Apri/Riprendi (telefono: solo dal PC), remote, dati vecchi/assenti/illeggibili, niente HTML; screenshot ${SHOTS}/filoni-*.png`);
+  }
   // Barra in basso condivisa (issue 587): su ogni pagina, 360 e 390 px, chiaro e scuro.
   {
-    const errs = [], pages = ['index.html', 'projects.html', 'auto.html', 'domande.html', 'jobs.html', 'queue.html', 'recent.html', 'settings.html', 'mail.html', 'phone-apps.html'];
+    const errs = [], pages = ['index.html', 'filoni.html', 'projects.html', 'auto.html', 'domande.html', 'jobs.html', 'queue.html', 'recent.html', 'settings.html', 'mail.html', 'phone-apps.html'];
     const goto = async p => { const l = c.once('Page.loadEventFired'); await c.send('Page.navigate', { url: `${base}/${p}` }); await l; await waitFor(() => evaluate(`!!document.getElementById('bnav')`)); await sleep(200); };
     const probe = `(() => { const n = document.getElementById('bnav'), e = []; if (!n) return ['barra assente'];
       const r = n.getBoundingClientRect(), W = document.documentElement.clientWidth, H = innerHeight;
       if (getComputedStyle(n).display === 'none' || Math.abs(r.bottom - H) > 1 || r.width < W - 1) e.push('barra non in basso a tutta larghezza');
-      const items = [...n.querySelectorAll('a, button')].map(x => x.dataset.nav); if (items.join() !== 'board,projects,auto,help') e.push('voci: ' + items);
+      const items = [...n.querySelectorAll('a, button')].map(x => x.dataset.nav); if (items.join() !== 'board,filoni,projects,auto,help') e.push('voci: ' + items);
       for (const x of n.querySelectorAll('a, button')) { const b = x.getBoundingClientRect(); if (b.height < 43.5 || b.width < 43.5) e.push('bersaglio piccolo ' + x.dataset.nav); if (!x.querySelector('svg.ic') || !x.textContent.trim()) e.push('voce senza icona o testo ' + x.dataset.nav); }
       const curr = [...n.querySelectorAll('[aria-current=page]')].map(x => x.dataset.nav); if (curr.length > 1) e.push('più voci correnti');
       if (document.documentElement.scrollWidth > W) e.push('scroll orizzontale');
@@ -1169,7 +1390,7 @@ async function main() {
         const r = await evaluate(probe), tag = `barra ${p} ${w}px ${dark ? 'scuro' : 'chiaro'}`;
         if (Array.isArray(r)) { errs.push(tag + ': ' + r); continue; }
         for (const e of r.e) errs.push(tag + ': ' + e);
-        const want = { 'index.html': 'board', 'projects.html': 'projects', 'auto.html': 'auto' }[p] || '';
+        const want = { 'index.html': 'board', 'filoni.html': 'filoni', 'projects.html': 'projects', 'auto.html': 'auto' }[p] || '';
         if (r.curr !== want) errs.push(`${tag}: voce corrente "${r.curr}" invece di "${want}"`);
         if (p === 'index.html') auto0 = r.auto; else if (r.auto && auto0 && r.auto !== auto0) errs.push(`${tag}: stato Automatico diverso (${r.auto} vs ${auto0})`);
         const pad = await evaluate(`(() => { const g = document.querySelector('.bnav-gap'); return g ? g.getBoundingClientRect().height : -1; })()`);
@@ -1193,7 +1414,7 @@ async function main() {
     { const l = c.once('Page.loadEventFired'); await c.send('Page.navigate', { url: `${base}/projects.html` }); await l; await sleep(500); }
     if (await evaluate(`getComputedStyle(document.getElementById('bnav')).display`) !== 'none') errs.push('barra visibile sul computer');
     if (errs.length) { failed++; console.log('FAIL barra in basso:'); for (const e of errs) console.log('    ' + e); }
-    else console.log('ok barra in basso: 10 pagine a 360/390 px chiaro e scuro, bersagli, voce corrente, navigazione con tocchi, Aiuto, niente barra sul computer');
+    else console.log('ok barra in basso: 11 pagine a 360/390 px chiaro e scuro, bersagli, voce corrente, navigazione con tocchi, Aiuto, niente barra sul computer');
   }
   // Pagina aperta prima di un deploy (issue 623): al ritorno sulla scheda con una versione nuova si ricarica, salvo testo non salvato.
   {

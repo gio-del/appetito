@@ -20,4 +20,13 @@ out=$(run '{"date":"2026-11-20 22:55:01","outcome":"failed","exit_code":1,"durat
 echo "$out" | grep -qx -- '- dove è fallito: no-result' || fail "stage: $out"
 echo "$out" | grep -qx -- '- tipo di risultato: n/d' || fail "subtype not dropped: $out"
 echo "$out" | grep -qx -- '- byte su stderr: 120' || fail "stderr bytes: $out"
+# brain-filoni (issue 691): counts and fixed words only.
+runf() { printf '%s' "$1" > "$t/f.json"; device/edge/debian/hs-monitor --brain-filoni-status-test "$t/f.json"; }
+out=$(runf '{"date":"2026-11-25 15:00:00","outcome":"failed","stage":"scrittura","filoni":5,"errori":2,"hub_aggiornati":0,"radicale":false,"x":"VAULT-TEXT"}')
+echo "$out" | grep -qx -- '- dove è fallito: scrittura' || fail "filoni stage: $out"
+echo "$out" | grep -qx -- '- Radicale leggibile: no' || fail "filoni radicale"
+echo "$out" | grep -qx -- '- filoni: 5' || fail "filoni count"
+echo "$out" | grep -q 'VAULT-TEXT' && fail "filoni free text printed"
+out=$(runf '{"date":"x","outcome":"boh","stage":"Projects/Segreto.md","filoni":"5; rm","errori":-1}')
+echo "$out" | grep -q 'Segreto\|boh\|rm' && fail "filoni invalid values printed: $out"
 echo "ok hs-monitor brain-status"

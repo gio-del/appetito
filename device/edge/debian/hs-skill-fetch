@@ -1,40 +1,112 @@
 #!/bin/sh
-# The third-party design skill "UI UX Pro Max" (issue 499), an owner-approved exception to "no untrusted
-# content steers the sudo session": pinned to one commit and one sha256, reviewed before the pin was set
-# (scripts: Python standard library only, no network, no subprocess; texts: design rules only), never
-# updated on its own. Run as root by the deploy. Downloads the archive of PIN_COMMIT as the unprivileged
-# user hsdocs, checks PIN_SHA256, keeps only .claude/skills/ui-ux-pro-max without scripts/tests, refuses
-# symlinks, and installs it read-only in /usr/local/share/hs-skills/ui-ux-pro-max. Nothing from the archive
-# is run here. No-op when the installed pin matches. Upgrade = review the new commit, bump both pins, deploy.
-# A wrong sha256 or a failed download installs nothing (exit 1).
+# The third-party design skills, owner-approved exceptions to "no untrusted content steers the sudo session",
+# each pinned to one commit and one sha256, reviewed before the pin was set, never updated on their own:
+# - "UI UX Pro Max" (issue 499): sha256 of the GitHub archive; only .claude/skills/ui-ux-pro-max without
+#   scripts/tests (scripts: Python standard library only, no network, no subprocess).
+# - Impeccable (owner, 2026-11-25; pbakaus/impeccable, Apache 2.0): only .claude/skills/impeccable, pinned
+#   by the sha256 of its file tree (path + content of every file), without the Windows launcher. TEXT ONLY
+#   (owner, 2026-11-25): its engine (a native binary the upstream launcher downloads on first run) is never
+#   installed, and an older install's scripts/bin goes with the next swap. The upstream launcher
+#   scripts/impeccable is replaced by a wrapper that always fails loudly (exit 127) and never downloads.
+# - Anthropic's frontend-design (owner, 2026-11-25; anthropics/skills): only skills/frontend-design, pinned
+#   by the sha256 of its file tree.
+# Run as root by the deploy. Downloads as the unprivileged user hsdocs, refuses links and special files,
+# installs read-only in /usr/local/share/hs-skills/<name> with an atomic swap. Nothing downloaded is run
+# here. Each skill is a no-op when its installed pin matches; a wrong sha256 or a failed download installs
+# nothing for that skill and keeps the previous copy (exit 1 at the end). Upgrade = review the new commit,
+# bump its pins, deploy. HS_SKILL_ONLY="name ..." limits the run (tests).
 set -eu
-PIN_COMMIT=4f2dbb67e64969a9a30ab00742f2d55d66ddec2b
-PIN_SHA256=a7563a4b2019a1035d8af1aaf804074cdd00224174a067e1d0616fadad87a643
-NAME=ui-ux-pro-max
-URL=${HS_SKILL_URL:-https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/archive/$PIN_COMMIT.tar.gz}
-SHA=${HS_SKILL_SHA256:-$PIN_SHA256}
+UX_COMMIT=4f2dbb67e64969a9a30ab00742f2d55d66ddec2b
+UX_SHA256=a7563a4b2019a1035d8af1aaf804074cdd00224174a067e1d0616fadad87a643
+IMP_COMMIT=9e460a87ef338ee9d12c7beed8fedc597a5af5f7
+IMP_TREE=ea5d2edddcbe2d73542567e5019d154370b56fdcace97e3c2527d59939894e79
+FD_COMMIT=e4bb5d960d87126ff3b3a8af1a104b7db67560ba
+FD_TREE=180ab393af52fde72c621db7a1236e48c3b6769682961ea8cada4d9fac454d1c
 OUT=${HS_SKILLS_DIR:-/usr/local/share/hs-skills}
-pin="$PIN_COMMIT $SHA"
-[ "$(cat "$OUT/$NAME/.pin" 2> /dev/null || true)" = "$pin" ] && exit 0
+ONLY=${HS_SKILL_ONLY:-ui-ux-pro-max impeccable frontend-design}
 
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
-chmod 755 "$W"; mkdir "$W/dl"
+chmod 755 "$W"
 if [ -n "${HS_SKILL_NOUSER:-}" ]; then as() { "$@"; }
-else chown hsdocs:hsdocs "$W/dl"; as() { setpriv --reuid=hsdocs --regid=hsdocs --clear-groups --no-new-privs "$@"; }; fi
-as curl -fsSL --max-filesize 52428800 -o "$W/dl/a.tar.gz" "$URL" || { echo "hs-skill-fetch: download failed: $URL" >&2; exit 1; }
-echo "$SHA  $W/dl/a.tar.gz" | sha256sum -c --quiet > /dev/null 2>&1 || { echo "hs-skill-fetch: sha256 mismatch, nothing installed" >&2; exit 1; }
-as mkdir "$W/dl/x"
-as tar -xzf "$W/dl/a.tar.gz" -C "$W/dl/x" --strip-components=1 --no-same-owner --no-same-permissions \
-	--wildcards --exclude='*/scripts/tests' --exclude='*/scripts/tests/*' "*/.claude/skills/$NAME/*"
-src=$W/dl/x/.claude/skills/$NAME
-[ -f "$src/SKILL.md" ] && [ -f "$src/scripts/search.py" ] || { echo "hs-skill-fetch: archive without the skill, nothing installed" >&2; exit 1; }
-[ -z "$(find "$src" ! -type f ! -type d | head -1)" ] || { echo "hs-skill-fetch: links or special files in the skill, nothing installed" >&2; exit 1; }
+else as() { setpriv --reuid=hsdocs --regid=hsdocs --clear-groups --no-new-privs "$@"; }; fi
+err() { echo "hs-skill-fetch: $*" >&2; return 1; }
+want() { case " $ONLY " in *" $1 "*) return 0 ;; esac; return 1; }
+installed() { [ "$(cat "$OUT/$1/.pin" 2> /dev/null || true)" = "$2" ]; }
+# get NAME FILE URL MAXBYTES: downloads into $W/NAME/FILE as hsdocs
+get() {
+	[ -d "$W/$1" ] || { mkdir "$W/$1"; [ -n "${HS_SKILL_NOUSER:-}" ] || chown hsdocs:hsdocs "$W/$1"; }
+	as curl -fsSL --max-filesize "$4" -o "$W/$1/$2" "$3" || err "$1: download failed: $3"
+}
+# sha NAME FILE SHA256
+sha() { echo "$3  $W/$1/$2" | sha256sum -c --quiet > /dev/null 2>&1 || err "$1: sha256 mismatch, nothing installed"; }
+# unpack NAME PATH [tar options]: the folder PATH of $W/NAME/a.tar.gz into $W/NAME/x/PATH, no links
+unpack() {
+	n=$1 p=$2; shift 2
+	as mkdir "$W/$n/x" || return 1
+	as tar -xzf "$W/$n/a.tar.gz" -C "$W/$n/x" --strip-components=1 --no-same-owner --no-same-permissions \
+		--wildcards "$@" "*/$p/*" || err "$n: archive without the skill, nothing installed" || return 1
+	[ -f "$W/$n/x/$p/SKILL.md" ] || err "$n: archive without the skill, nothing installed" || return 1
+	[ -z "$(find "$W/$n/x/$p" ! -type f ! -type d | head -1)" ] || err "$n: links or special files in the skill, nothing installed"
+}
+# treesum DIR: sha256 of the sorted "sha256  ./path" list of every file under DIR
+treesum() { (cd "$1" && find . -type f -print | LC_ALL=C sort | xargs -r -d '\n' sha256sum) | sha256sum | cut -d' ' -f1; }
+# put NAME SRC PIN: read-only copy of SRC in $OUT/NAME, swapped in at once
+put() {
+	mkdir -p "$OUT"; rm -rf "$OUT/$1.new"
+	cp -R "$2" "$OUT/$1.new" || return 1
+	[ -n "${HS_SKILL_NOUSER:-}" ] || chown -R root:root "$OUT/$1.new"
+	find "$OUT/$1.new" -type d -exec chmod 755 {} +; find "$OUT/$1.new" -type f -exec chmod 644 {} +
+	[ ! -f "$OUT/$1.new/scripts/impeccable" ] || chmod 755 "$OUT/$1.new/scripts/impeccable"
+	printf '%s\n' "$3" > "$OUT/$1.new/.pin"; chmod 644 "$OUT/$1.new/.pin"
+	rm -rf "$OUT/$1.old"; [ -d "$OUT/$1" ] && mv "$OUT/$1" "$OUT/$1.old"
+	mv "$OUT/$1.new" "$OUT/$1" || return 1; rm -rf "$OUT/$1.old"
+	echo "hs-skill-fetch: installed $1 at $(printf %s "$4" | cut -c1-7)"
+}
 
-mkdir -p "$OUT"; rm -rf "$OUT/$NAME.new"
-cp -R "$src" "$OUT/$NAME.new"
-[ -n "${HS_SKILL_NOUSER:-}" ] || chown -R root:root "$OUT/$NAME.new"
-find "$OUT/$NAME.new" -type d -exec chmod 755 {} +; find "$OUT/$NAME.new" -type f -exec chmod 644 {} +
-printf '%s\n' "$pin" > "$OUT/$NAME.new/.pin"; chmod 644 "$OUT/$NAME.new/.pin"
-rm -rf "$OUT/$NAME.old"; [ -d "$OUT/$NAME" ] && mv "$OUT/$NAME" "$OUT/$NAME.old"
-mv "$OUT/$NAME.new" "$OUT/$NAME"; rm -rf "$OUT/$NAME.old"
-echo "hs-skill-fetch: installed $NAME at $(printf %s "$PIN_COMMIT" | cut -c1-7)"
+# The wrapper installed as scripts/impeccable (owner, 2026-11-25: Impeccable is text only here): always a loud failure.
+WRAPPER='#!/bin/sh
+# Installed by hs-skill-fetch in place of the upstream launcher. Owner, 2026-11-25: no Impeccable engine on
+# this server, so this never runs or downloads anything: read SKILL.md and its references directly.
+echo "impeccable: motore di Impeccable non installato sul server per scelta dell'"'"'owner (2026-11-25): segui la sezione \"Launcher unavailable\" di SKILL.md" >&2
+exit 127
+'
+
+ux() {
+	url=${HS_SKILL_URL:-https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/archive/$UX_COMMIT.tar.gz}
+	s=${HS_SKILL_SHA256:-$UX_SHA256}; pin="$UX_COMMIT $s"
+	! installed ui-ux-pro-max "$pin" || return 0
+	get ui-ux-pro-max a.tar.gz "$url" 52428800 && sha ui-ux-pro-max a.tar.gz "$s" || return 1
+	unpack ui-ux-pro-max .claude/skills/ui-ux-pro-max --exclude='*/scripts/tests' --exclude='*/scripts/tests/*' || return 1
+	[ -f "$W/ui-ux-pro-max/x/.claude/skills/ui-ux-pro-max/scripts/search.py" ] || err "ui-ux-pro-max: archive without the skill, nothing installed" || return 1
+	put ui-ux-pro-max "$W/ui-ux-pro-max/x/.claude/skills/ui-ux-pro-max" "$pin" "$UX_COMMIT"
+}
+
+imp() {
+	url=${HS_SKILL_URL_IMPECCABLE:-https://github.com/pbakaus/impeccable/archive/$IMP_COMMIT.tar.gz}
+	t=${HS_SKILL_TREE_IMPECCABLE:-$IMP_TREE}
+	pin="$IMP_COMMIT $t text-only $(printf %s "$WRAPPER" | sha256sum | cut -c1-16)"
+	! installed impeccable "$pin" || return 0
+	get impeccable a.tar.gz "$url" 104857600 || return 1
+	unpack impeccable .claude/skills/impeccable --exclude='*.cmd' || return 1
+	src=$W/impeccable/x/.claude/skills/impeccable
+	[ "$(treesum "$src")" = "$t" ] || err "impeccable: sha256 of the skill files mismatch, nothing installed" || return 1
+	mkdir -p "$W/impeccable/s"; cp -R "$src/." "$W/impeccable/s/"; rm -rf "$W/impeccable/s/scripts/bin"
+	printf '%s' "$WRAPPER" > "$W/impeccable/s/scripts/impeccable"
+	put impeccable "$W/impeccable/s" "$pin" "$IMP_COMMIT"
+}
+
+fdesign() {
+	url=${HS_SKILL_URL_FRONTEND:-https://github.com/anthropics/skills/archive/$FD_COMMIT.tar.gz}
+	t=${HS_SKILL_TREE_FRONTEND:-$FD_TREE}; pin="$FD_COMMIT $t"
+	! installed frontend-design "$pin" || return 0
+	get frontend-design a.tar.gz "$url" 52428800 || return 1
+	unpack frontend-design skills/frontend-design || return 1
+	[ "$(treesum "$W/frontend-design/x/skills/frontend-design")" = "$t" ] || err "frontend-design: sha256 of the skill files mismatch, nothing installed" || return 1
+	put frontend-design "$W/frontend-design/x/skills/frontend-design" "$pin" "$FD_COMMIT"
+}
+
+rc=0
+! want ui-ux-pro-max || ux || rc=1
+! want impeccable || imp || rc=1
+! want frontend-design || fdesign || rc=1
+exit $rc

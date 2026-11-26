@@ -43,7 +43,7 @@ PATH=/usr/local/bin:/usr/bin:/bin
 #@ [Sviluppo automatico] Controllo notturno | Ogni notte alle 2:43 | Test e controlli del repo su main, issue se falliscono
 43 2 * * * hs-run check-nightly bin/check-nightly >> .local/state/check-nightly.log 2>&1
 #@ [Sistema] Pulizia log | Ogni notte alle 4:53 | Accorcia i log dei job oltre 1 MB (cronologia di Sviluppo automatico: 35 giorni)
-53 4 * * * hs-run log-trim sh -c 'log-trim 1048576 .local/state/*.log /var/lib/edge-status/history.jsonl && log-trim --keep-days 35 5242880 .local/state/ops-auto/ops-auto.log .local/state/ops-suggest/ops-suggest.log' >> .local/state/log-trim.log 2>&1
+53 4 * * * hs-run log-trim sh -c 'log-trim 1048576 .local/state/*.log /var/lib/edge-status/history.jsonl .local/state/filoni/filoni-sessioni.log && log-trim --keep-days 35 5242880 .local/state/ops-auto/ops-auto.log .local/state/ops-suggest/ops-suggest.log' >> .local/state/log-trim.log 2>&1
 #@ [Progetti] Rilascio dei Progetti | Ogni ora | Annuncia e unisce la Release PR di un Progetto quando le regole valgono (24 h per fermarla)
 17 * * * * hs-run release-gate bin/release-gate >> .local/state/release-gate.log 2>&1
 #@ [Sistema] Avvisi per l'owner | Ogni 15 minuti | Notifica sul telefono: riepilogo di proposte e release da unire, subito i passi tuoi che fermano il lavoro (tetto giornaliero nelle impostazioni)
@@ -68,3 +68,7 @@ PATH=/usr/local/bin:/usr/bin:/bin
 10 4 * * * hs-run appetito-selfcheck sh home-server/scripts/appetito-selfcheck >> .local/state/appetito-selfcheck.log 2>&1
 #@ [Sicurezza] Scadenza dei token dell'AI | Ogni giorno alle 7:10 | Avvisa sul telefono 30, 7 e 1 giorno prima che scada il token dell'AI dei job automatici
 10 7 * * * hs-run ai-token-check bin/ai-token-check >> .local/state/ai-token-check.log 2>&1
+#@ [Second brain] Riassunti delle sessioni | Ogni ora | L'AI riassume ogni sessione di Claude sul server ferma da 2 ore in una nota del suo filone nel vault
+12 * * * * hs-run filoni-sessioni bin/filoni-sessioni >> .local/state/filoni-sessioni.log 2>&1
+#@ [Second brain] Continua dal telefono | Ogni minuto | Avvia la sessione Claude di un filone del server chiesta dalla pagina Filoni del tracker; chiude quelle ferme da ore
+* * * * * hs-run filoni-remote bin/filoni-remote >> .local/state/filoni-remote.log 2>&1

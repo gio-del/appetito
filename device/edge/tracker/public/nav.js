@@ -1,13 +1,13 @@
 'use strict';
 // Bottom bar of the tracker on phones (issue 587): one definition for every page, loaded by each .html.
-// Board, Progetti, Automatico, Aiuto; the current page is aria-current="page". Hidden above 760 px by CSS.
+// Board, Filoni (issue 692), Progetti, Automatico, Aiuto: five, the most a bottom bar holds; the current page is aria-current="page". Hidden above 760 px by CSS.
 // The «Automatico» state is read from /api/auto, the same source as the board's pill (app.js).
 (() => {
   const PILL = { working: ['bot', 'al lavoro', 'live'], idle: ['moon', 'in attesa', 'calm'], empty: ['moon', 'niente in coda', 'ok'],
     paused: ['pause', 'in pausa', 'warn'], quota: ['gauge', 'quota', 'warn'], error: ['alert', 'errore', 'bad'], dirty: ['branch', 'modifiche', 'warn'],
     busy: ['user', 'repo in uso', 'info'], resume: ['half', 'riprende', 'info'] };
   const page = (location.pathname.split('/').pop() || 'index.html');
-  const cur = { 'index.html': 'board', 'projects.html': 'projects', 'auto.html': 'auto' }[page];
+  const cur = { 'index.html': 'board', 'filoni.html': 'filoni', 'projects.html': 'projects', 'auto.html': 'auto' }[page];
   const el = (tag, attrs, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v); n.append(...kids); return n; };
 
   function build() {
@@ -19,6 +19,7 @@
     };
     const nav = el('nav', { id: 'bnav', class: 'bnav', 'aria-label': 'Navigazione' },
       item('board', 'index.html', 'layers', 'Board'),
+      item('filoni', 'filoni.html', 'route', 'Filoni'),
       item('projects', 'projects.html', 'folder', 'Progetti'),
       item('auto', 'auto.html', 'bot', 'Automatico'));
     const help = document.getElementById('help-btn');

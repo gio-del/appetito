@@ -846,7 +846,7 @@ $('#login-form').addEventListener('submit', async e => {
   } catch (err) { $('#login-err').textContent = err.message; }
 });
 // Header (issue 505): icons are inline SVG, always drawn; «Menu» and «Aiuto» open one panel at a time.
-for (const [id, ic] of [['recent-link', 'history'], ['domande-link', 'help'], ['projects-link', 'folder']]) document.getElementById(id).querySelector('.ico').replaceWith(icon(ic));
+for (const [id, ic] of [['recent-link', 'history'], ['domande-link', 'help'], ['projects-link', 'folder'], ['filoni-link', 'route']]) document.getElementById(id).querySelector('.ico').replaceWith(icon(ic));
 $('#menu-btn').prepend(icon('menu')); $('#new').prepend(icon('plus')); $('#help-btn').prepend(icon('help'));
 function panel(btn, box, on) { const open = on ?? box.hidden; box.hidden = !open; btn.setAttribute('aria-expanded', String(open)); }
 function closePanels() { panel($('#menu-btn'), $('#menu-panel'), false); panel($('#help-btn'), $('#help-panel'), false); }

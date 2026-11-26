@@ -4,6 +4,8 @@
 # BRAIN_QUIET_S seconds (Obsidian saves while typing) or tagged #ora. One run at a time,
 # skipped over the weekly quota set in Impostazioni/Second brain.md, backoff after a failure.
 # Fixed rules: /usr/local/share/brain/sort-prompt.md (root-owned, not in the vault).
+# Mails go to filoni (issues 688, 689, docs/filoni.md): the explicit routing, manual moves and the examples in
+# Impostazioni/Smistamento.md are deterministic (/usr/local/share/brain/filoni.pl, root-owned), the rest is the AI.
 # State in ~/.local/state/brain: seen (snapshot lines of items already sorted), usage (last
 # 7-day utilization and its reset), quota-skipped and failed-at (for the digest), sort.log.
 # Every run is kept in runs/ (hs-runlog: 700, 30 days, 200 MB; it carries vault text, so
@@ -16,13 +18,15 @@ ST=$HOME/.local/state/brain
 PROMPT=/usr/local/share/brain/sort-prompt.md
 ANSWERS=${BRAIN_ANSWERS:-/var/lib/brain-answers}  # answers to brain's questions asked in the tracker (issue 294)
 STATUS_DIR=${BRAIN_STATUS_DIR:-/var/lib/brain-status}  # structured status for the ops worker (issue 662)
+FILONI=${BRAIN_FILONI_EXPORT:-/usr/local/bin/brain-filoni}  # export for the tracker + hub views, after every run (issue 691)
 QUIET=${BRAIN_QUIET_S:-600}
 # Model from the settings page (issue 085); "default" = no --model; unreadable = sonnet.
 MODEL=$(hs-setting HS_BRAIN_MODEL 2>/dev/null) || MODEL=sonnet
 [ "$MODEL" != default ] || MODEL=
 mkdir -p "$ST"
 exec 9>"$ST/lock"
-flock -n 9 || exit 0
+# Wait a little: brain-filoni (cron every 2 min, issue 691) takes this lock for about a second; a running sort holds it much longer.
+flock -w 20 9 || exit 0
 log() { echo "$(date '+%F %T') $*" >> "$ST/sort.log"; }
 now=$(date +%s)
 
@@ -43,7 +47,52 @@ tidy=$(bad | grep -vxFf "$ST/tidy-tried") || true
 # Answers not handled yet (file name + mtime in answers-seen): the owner answered a question in the tracker.
 touch "$ST/answers-seen"
 answers=$(find "$ANSWERS" -maxdepth 1 -name '*.json' -printf '%f %Ts\n' 2>/dev/null | sort | grep -vxFf "$ST/answers-seen") || true
-[ -n "$ready$tidy$answers" ] || exit 0
+
+# Filoni (issues 688, 689; contract docs/filoni.md): the deterministic part runs here, before the gates
+# (no AI, no quota). filoni.pl is root-owned like the prompt; it writes only mail frontmatter, the
+# `## Registro` of a hub (append) and Impostazioni/Smistamento.md, never Projects/Sumisura.
+FIL=${BRAIN_FILONI:-/usr/local/share/brain/filoni.pl}
+fil() { perl "$FIL" "$@" 2>> "$ST/sort.log"; }
+stamp=$(date '+%F %H:%M')
+# Mails moved by hand into another filone (frontmatter filone vs folder) and questions answered in the
+# tracker that the AI applied (smistata: domanda) become examples in Impostazioni/Smistamento.md.
+fsync() { r=$(fil sync "$V" "$ST" "$stamp") || r="errore"; [ "$r" = "0 0" ] || log "filoni: correzioni/esempi $r"; }
+fsync
+# Explicit routing (a `filone:` line under `## Scritto da Gio`, a `[<id>]` subject) of ready mails: done
+# here, those mails don't reach the AI.
+if [ -n "$ready" ]; then
+	routed=$(printf '%s\n' "$ready" | fil route "$V" "$stamp") || routed=
+	if [ -n "$routed" ]; then
+		log "filoni: $(printf '%s\n' "$routed" | wc -l) mail(s) smistate dalla riga esplicita"
+		ready=$(printf '%s\n' "$ready" | grep -vxF "$routed") || ready=
+	fi
+fi
+# Answers about condensed rules (origin Impostazioni/Smistamento.md) are applied here, never by the AI
+# (it doesn't write Impostazioni/): a yes replaces the examples with the proposal saved when it was asked.
+if [ -n "$answers" ]; then
+	keep=
+	while read -r af _; do
+		[ "$(jq -r '.origin // empty' "$ANSWERS/$af" 2>/dev/null)" = "Impostazioni/Smistamento.md" ] || { keep="$keep$af "; continue; }
+		if jq -r '.answer // empty' "$ANSWERS/$af" | grep -qiE '^[[:space:]]*(s[iì]|ok|va bene|yes|approv|d.accordo|procedi)' \
+			&& [ -s "$ST/condense-proposal.md" ]; then
+			fil condense "$V" "$ST/condense-proposal.md" "$stamp" && { echo 0 > "$ST/condense-asked"; log "filoni: regole condensate applicate"; }
+		else log "filoni: regole condensate non approvate"; fi
+		rm -f "$ST/condense-proposal.md"
+		printf "%s\n" "$answers" | awk -v f="$af" "\$1 == f" >> "$ST/answers-seen"
+	done <<EOF
+$answers
+EOF
+	answers=$(printf '%s\n' "$answers" | while read -r af rest; do case " $keep" in *" $af "*) echo "$af $rest" ;; esac; done)
+fi
+# Condensation (issue 689): past BRAIN_CONDENSE_AT examples (~40) the AI proposes rules with a tracker
+# question; asked again only after 20 more examples (condense-asked = the count when it was asked).
+nex=$(fil count "$V") || nex=0
+last=$(cat "$ST/condense-asked" 2>/dev/null) || last=0
+case $nex in ''|*[!0-9]*) nex=0 ;; esac
+case $last in ''|*[!0-9]*) last=0 ;; esac
+condense=
+[ "$nex" -lt "${BRAIN_CONDENSE_AT:-40}" ] || [ "$nex" -lt $((last + 20)) ] || condense=$nex
+[ -n "$ready$tidy$answers$condense" ] || exit 0
 
 if [ -s "$ST/failed-at" ] && [ $((now - $(cat "$ST/failed-at"))) -lt 3600 ]; then exit 0; fi
 
@@ -73,6 +122,18 @@ $(printf '%s\n' "$tidy" | sed 's|^|- |')"
 [ -z "$answers" ] || msg="$msg
 Risposte di Gio a tue domande nel tracker (leggi ogni file con Read, regole in «Domande nel tracker»):
 $(printf '%s\n' "$answers" | sed "s|^\([^ ]*\) .*|- $ANSWERS/\1|")"
+# Active hubs for the mails (rules in «Filoni: mail»): id, name and path only, the AI reads the hub notes.
+if [ -n "$ready$answers" ]; then
+	hubs=$(fil hubs "$V") || hubs=
+	if [ -n "$hubs" ]; then msg="$msg
+Filoni attivi (id · nome · nota hub · stato), per le mail secondo «Filoni: mail»:
+$(printf '%s\n' "$hubs" | awk -F'\t' '{print "- " $1 " · " $2 " · " $3 " · " $4}')"
+	else msg="$msg
+Nessun filone attivo: per le mail vale il caso «nessun candidato» di «Filoni: mail»."; fi
+fi
+CPROP=$HOME/.cache/brain-propose/smistamento-regole.md
+[ -z "$condense" ] || { rm -f "$CPROP"; msg="$msg
+Impostazioni/Smistamento.md ha $condense esempi: proponi le regole condensate secondo «Filoni: regole condensate»."; }
 cd "$V"
 log "model ${MODEL:-default}"
 run=$(date '+%F_%H%M')_sort
@@ -125,14 +186,27 @@ write_status() { (
 			 + (if $ok == "no" then {stage: $stage, result_subtype: (if $sub == "" then null else $sub end), stderr_bytes: $errb} else {} end)' \
 		> "$STATUS_DIR/brain-sort.json.new" && mv "$STATUS_DIR/brain-sort.json.new" "$STATUS_DIR/brain-sort.json"
 ) >/dev/null 2>&1 || true; }
+# Filoni (issue 691): the run may have moved mails, written registro lines or tasks; refresh filoni.json and the
+# "Prossimi passi" views now, under this run's lock (brain-filoni's own cron line skips while it is held).
+filoni() { [ ! -x "$FILONI" ] || "$FILONI" >> "$ST/filoni.log" 2>&1 || true; }
 if [ "$rc" -ne 0 ] || [ -z "$res" ] || printf '%s' "$res" | grep -q '"is_error":true'; then
 	echo "$now" > "$ST/failed-at"
 	write_status no
+	filoni
 	log "failed (rc=$rc): ${res:-no result} $(tail -c 300 "$ST/last-run.err" | tr '\n' ' ')"
 	exit 1
 fi
 rm -f "$ST/failed-at"
 write_status yes
+# Filoni after the AI: examples from the questions it applied in this run; the condensation proposal
+# is kept as written when asked (applied only after the owner's yes, never re-read from the cache).
+fsync
+if [ -n "$condense" ]; then
+	echo "$condense" > "$ST/condense-asked"
+	if [ -s "$CPROP" ]; then mv "$CPROP" "$ST/condense-proposal.md"; log "filoni: regole condensate proposte ($condense esempi)"
+	else log "filoni: nessuna proposta di regole condensate"; fi
+fi
+filoni
 { cat "$ST/answers-seen"; printf '%s\n' "$answers"; } | grep -v '^$' | sort -u > "$ST/answers-seen.new" || true
 mv "$ST/answers-seen.new" "$ST/answers-seen"
 { cat "$ST/tidy-tried"; printf '%s\n' "$tidy"; } | grep -v '^$' | sort -u > "$ST/tidy-tried.new" || true

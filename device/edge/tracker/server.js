@@ -1156,6 +1156,87 @@ async function recent() {
   return { days: list, since };
 }
 
+// ---------- Filoni (/filoni.html, issue 692; contract: docs/filoni.md «Tracker: page Filoni») ----------
+// Read-only view of filoni.json, written by brain-filoni (user brain, file 644). The tracker never reads the vault: it
+// passes the export through (plain text, the page renders it with textContent) and adds only what it computes itself:
+// the age of the data, the obsidian:// URLs from validated vault paths and the vault name of the settings page.
+// The list leaves the timelines out (phones); GET /api/filoni/<id> returns one filone whole.
+const FILONI = process.env.TRACKER_FILONI || '/var/lib/brain-filoni/filoni.json';
+const FILONI_STALE_MIN = 15;
+const FILONE_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const vaultPathOk = p => typeof p === 'string' && p.length <= 400 && /^(Archive\/)?Projects\/.+\.md$/.test(p)
+  && !/[\0\r\n\\]/.test(p) && !p.split('/').some(s => s === '..' || s === '.' || s === '');
+async function filoniLoad() {
+  let j;
+  try { j = JSON.parse(await fsp.readFile(FILONI, 'utf8')); } catch (e) { return { missing: true, invalid: e.code !== 'ENOENT' }; }
+  if (!j || typeof j !== 'object' || !Array.isArray(j.filoni)) return { missing: true, invalid: true };
+  const t = Date.parse(j.aggiornato);
+  const age = Number.isFinite(t) ? Math.max(0, Math.floor((Date.now() - t) / 60000)) : null;
+  const vault = (await readSettings()).HS_OBSIDIAN_VAULT ?? SCHEMA.HS_OBSIDIAN_VAULT.default;
+  const url = p => vaultPathOk(p) ? `obsidian://open?vault=${encodeURIComponent(vault)}&file=${encodeURIComponent(p)}` : null;
+  const filoni = j.filoni.filter(f => f && typeof f === 'object' && typeof f.id === 'string' && FILONE_ID_RE.test(f.id));
+  return { j, filoni, url, head: { aggiornato: typeof j.aggiornato === 'string' ? j.aggiornato : null, eta_min: age, stale: age === null || age > FILONI_STALE_MIN,
+    radicale: j.radicale !== false, errori: (Array.isArray(j.errori) ? j.errori : []).filter(x => typeof x === 'string').slice(0, 100) } };
+}
+// «Continua dal telefono» (issue 694): only for a filone with an `edge:` workspace (`~` or `~/…`, no `..`), computed here,
+// never taken from the export. The PC part is issue 699: a PC-only filone gets remote: false and no button.
+const edgeWorkspace = f => (Array.isArray(f.workspace) ? f.workspace : []).find(w => w && w.macchina === 'edge' && typeof w.percorso === 'string'
+  && /^~(\/[^\0-\x1f]*)?$/.test(w.percorso) && !w.percorso.includes('..'))?.percorso ?? null;
+// Latest date of a filone (sort key of the cards): last timeline node or last session.
+const filoneLast = f => [Array.isArray(f.timeline) && f.timeline.length ? f.timeline[f.timeline.length - 1]?.data : '', f.ultima_sessione?.fine, f.ultima_sessione?.inizio, f.inizio]
+  .filter(x => typeof x === 'string').sort().pop() || '';
+async function filoniList() {
+  const d = await filoniLoad();
+  if (d.missing) return { missing: true, invalid: d.invalid, stale: true };
+  const filoni = d.filoni.map(f => { const { timeline, ...rest } = f; return { ...rest, remote: !!edgeWorkspace(f), ultima_attivita: filoneLast(f), hub_url: d.url(f.hub) }; });
+  return { ...d.head, senza_filone: Array.isArray(d.j.senza_filone) ? d.j.senza_filone : [], filoni };
+}
+async function filoneDetail(id) {
+  const d = await filoniLoad();
+  if (d.missing) return { missing: true, invalid: d.invalid, stale: true };
+  const f = d.filoni.find(x => x.id === id);
+  if (!f) throw new HttpError(404, 'filone sconosciuto');
+  const timeline = (Array.isArray(f.timeline) ? f.timeline : []).filter(n => n && typeof n === 'object').map(n => ({ ...n, url: d.url(n.percorso) }));
+  // Names of the other filoni, for the chips (correlati, sub-filoni, altro_filone links).
+  const nomi = Object.fromEntries(d.filoni.map(x => [x.id, { nome: typeof x.nome === 'string' ? x.nome : x.id, stato: x.stato, parent: x.parent ?? null }]));
+  const remote = !!edgeWorkspace(f);
+  return { ...d.head, filone: { ...f, timeline, hub_url: d.url(f.hub), remote, remote_stato: remote ? await remoteState(id) : null }, nomi };
+}
+// The request goes through files, as projects-writes (issue 184): the tracker can't run anything as $HS_USER. It writes
+// <id>.req.json ({id, at}) in FILONI_REMOTE (owned by $HS_USER, group tracker, setgid); $HS_USER's filoni-remote (cron,
+// every minute) starts `claude --remote-control <id>` in tmux `filone-<id>` and answers <id>.res.json ({id, at, stato
+// avviata|errore|chiusa, sessione, motivo}). The answer counts only for the request with the same `at`.
+const FILONI_REMOTE = process.env.TRACKER_FILONI_REMOTE || '/var/lib/filoni-remote';
+const REMOTE_WAIT_S = 180; // three cron rounds: after that the job did not run and the page says so
+const remoteName = id => id === 'home-server' ? 'ops' : id; // home-server is the ops session itself
+async function remoteState(id) {
+  const rd = async f => { try { return JSON.parse(await fsp.readFile(path.join(FILONI_REMOTE, f), 'utf8')); } catch { return null; } };
+  const q = await rd(`${id}.req.json`), r = await rd(`${id}.res.json`);
+  const at = Number.isFinite(q?.at) ? q.at : null;
+  const txt = x => typeof x === 'string' ? x.slice(0, 200) : '';
+  if (r && (at === null || r.at === at) && ['avviata', 'errore', 'chiusa'].includes(r.stato))
+    return { stato: r.stato, sessione: txt(r.sessione) || remoteName(id), motivo: txt(r.motivo), at: Number.isFinite(r.handled) ? r.handled : null };
+  if (at === null) return { stato: 'nessuna', sessione: remoteName(id), motivo: '', at: null };
+  if (Date.now() / 1000 - at > REMOTE_WAIT_S)
+    return { stato: 'errore', sessione: remoteName(id), motivo: 'nessuna risposta dal server da più di 3 minuti: il job filoni-remote non è partito', at };
+  return { stato: 'in attesa', sessione: remoteName(id), motivo: '', at };
+}
+// Idempotent: while a request waits, or the session is started, a second tap returns the same state and writes nothing.
+async function filoneRemote(id) {
+  return serial(async () => {
+    const d = await filoniLoad();
+    if (d.missing) throw new HttpError(409, 'dati dei filoni assenti o illeggibili');
+    const f = d.filoni.find(x => x.id === id);
+    if (!f) throw new HttpError(404, 'filone sconosciuto');
+    if (!edgeWorkspace(f)) throw bad("solo per i filoni con una cartella sull'Edge");
+    const cur = await remoteState(id);
+    if (cur.stato === 'in attesa' || cur.stato === 'avviata') return cur;
+    const at = Math.floor(Date.now() / 1000);
+    await writeAtomic(path.join(FILONI_REMOTE, `${id}.req.json`), JSON.stringify({ id, at }) + '\n');
+    return { stato: 'in attesa', sessione: remoteName(id), motivo: '', at };
+  });
+}
+
 // ---------- Settings (/settings.html, issue 025) ----------
 // Only the keys of settings.schema.json (repo, read-only here), each checked against its type and
 // range; written as KEY=value lines to SETTINGS_FILE (tracker-owned, world-readable), which jobs read
@@ -1486,6 +1567,12 @@ async function handle(req, res) {
   if (p === '/api/prs-to-merge' && req.method === 'GET') return send(res, 200, await prsToMerge());
   if (p === '/api/releases/postpone' && req.method === 'POST') return send(res, 200, await releasePostpone(await readJson(req)));
   if (p === '/api/recent' && req.method === 'GET') return send(res, 200, await recent());
+  if (p === '/api/filoni' && req.method === 'GET') return send(res, 200, await filoniList());
+  const fm = /^\/api\/filoni\/([a-z0-9][a-z0-9-]{0,63})$/.exec(p);
+  if (fm && req.method === 'GET') return send(res, 200, await filoneDetail(fm[1]));
+  const fr = /^\/api\/filoni\/([a-z0-9][a-z0-9-]{0,63})\/remote$/.exec(p);
+  if (fr && req.method === 'POST') return send(res, 202, await filoneRemote(fr[1]));
+  if (fr && req.method === 'GET') return send(res, 200, await remoteState(fr[1]));
   if (p === '/api/jobs' && req.method === 'GET') return send(res, 200, await jobsStatus());
   if (p === '/api/phone-apps' && req.method === 'GET') return send(res, 200, await phoneApps());
   const pa = /^\/api\/phone-apps\/([a-z0-9-]{1,30})$/.exec(p);

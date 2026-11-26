@@ -216,3 +216,8 @@ appetito/private
 !device/edge/tests/android-release.sh
 !device/edge/tests/sealedbox.sh
 !device/edge/tests/phone-apps-check.sh
+# --- Esclusi con la 705: test degli script dei filoni (brain-filoni, filoni-remote, filoni-sessioni), fuori dalla copia
+!device/edge/tests/brain-filoni.sh
+!device/edge/tests/filoni-remote.sh
+!device/edge/tests/filoni-sessioni.sh
+!device/edge/tests/tracker-filoni-remote*

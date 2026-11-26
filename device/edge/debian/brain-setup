@@ -78,4 +78,6 @@ install -d -m 2750 -o tracker -g brain /var/lib/brain-answers
 install -d -m 755 -o brain -g brain /var/lib/brain-digest
 # Structured status of brain-sort for the ops worker (issue 662): fixed fields only, no text from the vault or the logs.
 install -d -m 755 -o brain -g brain /var/lib/brain-status
+# Filoni for the tracker (issue 691): brain-filoni writes filoni.json (structured, never mail text), the tracker reads it.
+install -d -m 755 -o brain -g brain /var/lib/brain-filoni
 [ -e /etc/hs-service/brain ] || { ln -s /etc/hs-sv/brain /etc/hs-service/brain; echo "enabled service brain"; }

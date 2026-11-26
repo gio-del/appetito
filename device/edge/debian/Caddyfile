@@ -16,7 +16,7 @@ https://{$HS_TS_HOST} {
 	header Cache-Control no-cache
 	# Static dashboard (issue 109): the page, and the JSON of /var/lib/edge-status next to it.
 	# Only these files (the others in that directory are not published).
-	@json path /status.json /phone-apps.json /auto.json /proposals.json /updates.json /releases.json /jobs.json /project-cd.json /system.json /adguard.json /health.json /schedule.json /history.jsonl /disk-daily.jsonl /adguard-daily.jsonl /disk-eta.json
+	@json path /status.json /phone-apps.json /auto.json /proposals.json /updates.json /releases.json /jobs.json /project-cd.json /system.json /adguard.json /health.json /schedule.json /history.jsonl /disk-daily.jsonl /adguard-daily.jsonl /disk-eta.json /mail-bridge.json /attriti.json /owner-queue.json /prs-to-merge.json
 	handle @json {
 		root * /var/lib/edge-status
 		file_server
@@ -33,7 +33,7 @@ https://{$HS_TS_HOST} {
 	# Static dashboard (issue 109): the page is in /usr/local/share/dashboard-web, its numbers are the JSON files
 	# of /var/lib/edge-status, also read by hs-monitor through 127.0.0.1.
 	# Only these files (the others in that directory are not published).
-	@json path /status.json /phone-apps.json /auto.json /proposals.json /updates.json /releases.json /jobs.json /project-cd.json /system.json /adguard.json /health.json /schedule.json /history.jsonl /disk-daily.jsonl /adguard-daily.jsonl /disk-eta.json
+	@json path /status.json /phone-apps.json /auto.json /proposals.json /updates.json /releases.json /jobs.json /project-cd.json /system.json /adguard.json /health.json /schedule.json /history.jsonl /disk-daily.jsonl /adguard-daily.jsonl /disk-eta.json /mail-bridge.json /attriti.json /owner-queue.json /prs-to-merge.json
 	handle @json {
 		root * /var/lib/edge-status
 		file_server

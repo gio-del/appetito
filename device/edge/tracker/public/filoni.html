@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f6fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1424" media="(prefers-color-scheme: dark)">
+<title>Filoni</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="icons.js" defer></script>
+<script src="filoni.js" defer></script>
+<script src="nav.js" defer></script>
+</head>
+<body class="fl-body">
+<div id="app">
+  <header class="top fl-top">
+    <div class="brand"><img src="icon.svg" alt="" width="20" height="20"><span>Filoni</span></div>
+    <div class="fl-search"><input id="fl-q" type="search" placeholder="Cerca un filone…  /" aria-label="Cerca un filone" autocomplete="off" spellcheck="false"></div>
+    <nav class="actions fl-nav" aria-label="Sezioni">
+      <a class="auto-pill" href="index.html" data-ic="layers"><span class="tx">Board</span></a>
+      <a class="auto-pill" href="projects.html" data-ic="folder"><span class="tx">Progetti</span></a>
+      <a class="auto-pill" href="auto.html" data-ic="bot"><span class="tx">Automatico</span></a>
+    </nav>
+  </header>
+  <main class="fl-main" id="fl-main">
+    <div id="fl-fresh" class="fl-fresh" role="status"></div>
+    <div class="fl-panes">
+      <nav id="fl-list" class="fl-list" aria-label="Filoni"></nav>
+      <div class="fl-pane" id="fl-pane">
+        <section id="fl-over" class="fl-over" aria-label="Cosa ti aspetta"></section>
+        <article id="fl-detail" class="fl-detail" hidden></article>
+        <p id="fl-msg" class="muted small fl-msg" role="status"></p>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>
