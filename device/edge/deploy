@@ -97,8 +97,8 @@ HS_USER="$HS_USER" "$HERE/render-schedule" --json "$STAGE/crontab-user" "$STAGE/
 HS_USER="$HS_USER" "$HERE/render-schedule" --schedule "$STAGE/crontab-user" "$STAGE/crontab-brain" "$STAGE/cron.d-home-server" > "$STAGE/schedule.json"
 REASON=stage
 cp "$D/jobs-status" "$D/projects-issues-sync" "$D/projects-issue-apply" "$D/projects-publish-pending" "$D/projects-ci-watch" "$D/release-gate" "$D/owner-notify" "$D/app-upgrade" "$D/disk-eta" "$D/issues-autocommit" "$D/hs-monitor" "$D/ops-auto" "$D/ops-auto-model" "$D/ops-auto-card" "$D/ops-auto-log" "$D/ops-auto-request" "$D/proposals-card" \
-	"$D/ops-suggest" "$D/ops-suggest-index" "$D/ops-suggest-signals" "$D/attriti-signals" "$D/attriti" "$D/attriti-card" "$D/owner-queue-check" "$D/issues-triage" "$D/gateway-sync" "$D/claude-usage" "$D/check-nightly" "$D/ai-run" "$D/ai-api" "$D/ai-delegate" "$D/questions-suggest" "$D/questions-recheck" "$D/questions-recheck-ai" "$D/ops-refresh" "$D/filoni-sessioni" "$D/filoni-remote" "$STAGE/bin/"
-cpo "$D/ai-token-set" "$D/ai-token-check" "$STAGE/bin/"
+	"$D/ops-suggest" "$D/ops-suggest-index" "$D/ops-suggest-signals" "$D/attriti-signals" "$D/attriti" "$D/attriti-card" "$D/owner-queue-check" "$D/issues-triage" "$D/gateway-sync" "$D/claude-usage" "$D/check-nightly" "$D/ai-run" "$D/ai-api" "$D/ai-delegate" "$D/questions-suggest" "$D/questions-recheck" "$D/questions-recheck-ai" "$D/ops-refresh" "$STAGE/bin/"
+cpo "$D/ai-token-set" "$D/ai-token-check" "$D/filoni-sessioni" "$D/filoni-remote" "$STAGE/bin/"
 cpo "$D/hs-sealedbox" "$D/android-signing" "$D/android-release-run" "$STAGE/lbin/"
 cp "$D/tls-renew" "$D/caddy-reload" "$D/radicale-backup" "$D/state-backup" "$D/repo-backup" "$D/hs-skill-fetch" \
 	"$D/apt-autoupdate" "$D/restart-stale" "$D/restart-tailscaled" "$D/update-apps" "$D/hs-advisories" "$D/claude-update-all" "$D/brain-refresh" "$D/backup-all" "$D/sessions-refresh" "$D/log-trim-system" \

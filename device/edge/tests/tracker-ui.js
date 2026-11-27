@@ -1100,7 +1100,7 @@ async function main() {
       test: document.querySelector('#ml-test').disabled, tst: document.querySelector('#ml-test-st').textContent, err: document.querySelector('#ml-msg').textContent })`);
     if (!await waitFor(async () => /Da collegare/.test((await view()).st))) errs.push('stato iniziale: ' + JSON.stringify(await view()));
     let v = await view();
-    if (!v.setup || v.steps !== 7 || v.up || v.use || v.over) errs.push('da collegare: ' + JSON.stringify(v));
+    if (!v.setup || v.steps !== 8 || v.up || v.use || v.over) errs.push('da collegare: ' + JSON.stringify(v));
     await evaluate(`document.querySelector('#ml-setup details').open = true, 0`);
     if ((await view()).over) errs.push('script aperto: scroll orizzontale');
     fs.writeFileSync(path.join(SHOTS, `mail-setup-${k.name}.png`), Buffer.from((await c.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
@@ -1118,7 +1118,7 @@ async function main() {
     await loaded;
     if (!await waitFor(async () => /script più nuovo/.test((await view()).st))) errs.push('aggiorna: ' + JSON.stringify(await view()));
     v = await view();
-    if (!v.setup || v.steps || v.up !== 5 || !/nuovo/.test(v.h1) || !v.use || v.over) errs.push('aggiorna: ' + JSON.stringify(v));
+    if (!v.setup || v.steps || v.up !== 6 || !/nuovo/.test(v.h1) || !v.use || v.over) errs.push('aggiorna: ' + JSON.stringify(v));
     fs.writeFileSync(path.join(SHOTS, `mail-aggiorna-${k.name}.png`), Buffer.from((await c.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     fs.rmSync(path.join(mst, 'edge-mail.gs'));
     loaded = c.once('Page.loadEventFired');
@@ -1127,6 +1127,20 @@ async function main() {
     if (!await waitFor(async () => /Collegato ·/.test((await view()).st))) errs.push('collegato: ' + JSON.stringify(await view()));
     v = await view();
     if (!v.use || v.setup || v.alias !== 'nome.lungo.cognome+edge@gmail.com' || v.over) errs.push('collegato: ' + JSON.stringify(v));
+    // Issue 708: script v4 whose last mail was a real send = «anche negli Inviati» notice; delivered to the inbox = none.
+    const warn = `(() => { const w = document.getElementById('ml-send-warn'); return JSON.stringify({ hidden: w.hidden, over: document.documentElement.scrollWidth > innerWidth + 1 }); })()`;
+    const st4 = JSON.parse(fs.readFileSync(path.join(mst, 'status.json'), 'utf8')); st4.scriptVersion = 4;
+    fs.writeFileSync(path.join(mst, 'status.json'), JSON.stringify(st4));
+    for (const [via, hidden] of [['send', false], ['inbox', true]]) {
+      fs.writeFileSync(path.join(mst, 'send.json'), JSON.stringify({ at: now, via, v: 4 }));
+      loaded = c.once('Page.loadEventFired');
+      await c.send('Page.reload', {});
+      await loaded;
+      if (!await waitFor(async () => /Collegato ·/.test((await view()).st))) errs.push('avviso Inviati: ' + JSON.stringify(await view()));
+      const w = JSON.parse(await evaluate(warn));
+      if (w.hidden !== hidden || w.over) errs.push(`avviso Inviati (${via}): ` + JSON.stringify(w));
+      if (!hidden) fs.writeFileSync(path.join(SHOTS, `mail-inviati-${k.name}.png`), Buffer.from((await c.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    }
     await evaluate(`(() => { const b = document.querySelector('#ml-test'); b.click(); b.click(); b.click(); return 0; })()`);
     if (!await waitFor(async () => /Richiesta inviata/.test((await view()).tst))) errs.push('prova: ' + JSON.stringify(await view()));
     v = await view();

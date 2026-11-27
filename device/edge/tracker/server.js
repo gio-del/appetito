@@ -908,7 +908,10 @@ async function mailStatus() {
   const testPending = !!(test && test.at && !(status && status.test && status.test.at >= test.at));
   // The copy is back after a good answer only when the published script is older than the template (mail-setup, issue 415).
   const update = !!(script && conf && conf.url && status && status.lastOk);
-  return { enabled, url: (conf && conf.url) || '', urlAt: (conf && conf.at) || 0, script, status, testPending, update };
+  // How the last mail-send mail was delivered (issue 708): via 'inbox' = straight into the inbox, 'send' = also kept in Sent.
+  const sd = await readJsonFile(path.join(MAIL_STATUS, 'send.json'));
+  const sendInfo = sd && (sd.via === 'inbox' || sd.via === 'send') ? { via: sd.via, at: Number(sd.at) || 0, v: Number(sd.v) || 1 } : null;
+  return { enabled, url: (conf && conf.url) || '', urlAt: (conf && conf.at) || 0, script, status, testPending, update, send: sendInfo };
 }
 
 function setMailUrl(b) { return serial(async () => {

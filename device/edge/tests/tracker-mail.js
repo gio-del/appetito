@@ -68,6 +68,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   assert.equal((await call('GET', '/api/mail')).body.update, false, 'no update without the copy');
   fs.renameSync(path.join(status, 'gs.bak'), path.join(status, 'edge-mail.gs'));
 
+  // Issue 708: how the last mail was delivered; anything but inbox/send is ignored.
+  assert.equal((await call('GET', '/api/mail')).body.send, null, 'no send.json yet');
+  fs.writeFileSync(path.join(status, 'send.json'), JSON.stringify({ at: 5, via: 'send', v: 4 }));
+  assert.deepEqual((await call('GET', '/api/mail')).body.send, { via: 'send', at: 5, v: 4 });
+  fs.writeFileSync(path.join(status, 'send.json'), JSON.stringify({ at: 6, via: 'inbox', v: 4 }));
+  assert.equal((await call('GET', '/api/mail')).body.send.via, 'inbox');
+  fs.writeFileSync(path.join(status, 'send.json'), JSON.stringify({ at: 6, via: '<b>x</b>' }));
+  assert.equal((await call('GET', '/api/mail')).body.send, null, 'unknown via ignored');
+  fs.rmSync(path.join(status, 'send.json'));
+
   // Scollega.
   assert.equal((await call('PUT', '/api/mail/url', { url: '' })).status, 200);
   assert.ok(!fs.existsSync(path.join(setup, 'url.json')));

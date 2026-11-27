@@ -16,6 +16,7 @@
   <h1>Mail</h1>
   <p class="muted small">Le mail che inoltri al tuo indirizzo con <b>+edge</b> finiscono nell'Inbox del second brain, e il server può scriverti. Passa da un piccolo script nel tuo account Google: il server vede solo le mail mandate a quell'indirizzo e può scrivere solo a te.</p>
   <div id="ml-state" class="pa-row" hidden></div>
+  <p id="ml-send-warn" class="small pa-new" role="status" hidden>Le mail del server finiscono anche negli Inviati: attiva il servizio Gmail. Nell'editor dello script: <b>Servizi</b> <b>+</b> → <b>Gmail API</b> → <b>Aggiungi</b>, poi pubblica di nuovo lo script (<b>Gestisci deployment</b> → matita → <b>Nuova versione</b>).</p>
 
   <section id="ml-setup" hidden>
     <h2 class="st-group" id="ml-copy-h">1. Copia lo script</h2>
@@ -28,6 +29,7 @@
       <li>Apri <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener noreferrer">script.google.com → Nuovo progetto</a>. Se dal telefono l'editor non si apre bene: menu <b>⋮</b> di Chrome → <b>Sito desktop</b>.</li>
       <li>Tocca <b>Progetto senza titolo</b> e chiamalo <b>edge-mail</b>.</li>
       <li>In <b>Codice.gs</b> cancella tutto, incolla lo script e salva (icona del dischetto).</li>
+      <li>A sinistra, accanto a <b>Servizi</b>, tocca <b>+</b> → <b>Gmail API</b> → <b>Aggiungi</b>: così le mail del server arrivano in Posta in arrivo e non restano negli Inviati.</li>
       <li><b>Esegui il deployment</b> → <b>Nuovo deployment</b> → ingranaggio accanto a «Seleziona tipo» → <b>App web</b>.</li>
       <li><b>Esegui come</b>: <b>Me</b>. <b>Chi ha accesso</b>: <b>Chiunque</b>. Poi <b>Esegui il deployment</b>.</li>
       <li><b>Autorizza l'accesso</b> → il tuo account → «Google non ha verificato questa app» → <b>Avanzate</b> → <b>Vai a edge-mail (non sicura)</b> → <b>Consenti</b>. È normale: l'app è tua.</li>
@@ -38,6 +40,7 @@
     <ol id="ml-up" class="small ml-steps" hidden>
       <li>Apri <a href="https://script.google.com/home" target="_blank" rel="noopener noreferrer">script.google.com</a> → progetto <b>edge-mail</b>. Se dal telefono l'editor non si apre bene: menu <b>⋮</b> di Chrome → <b>Sito desktop</b>.</li>
       <li>In <b>Codice.gs</b> cancella tutto, incolla lo script e salva (icona del dischetto).</li>
+      <li>A sinistra, accanto a <b>Servizi</b>, tocca <b>+</b> → <b>Gmail API</b> → <b>Aggiungi</b> (se non c'è già).</li>
       <li><b>Esegui il deployment</b> → <b>Gestisci deployment</b> → matita <b>Modifica</b> → <b>Versione</b>: <b>Nuova versione</b> → <b>Esegui il deployment</b>. Non fare un «Nuovo deployment»: l'indirizzo cambierebbe.</li>
       <li>Se chiede di autorizzare: <b>Autorizza l'accesso</b> → il tuo account → <b>Avanzate</b> → <b>Vai a edge-mail (non sicura)</b> → <b>Consenti</b>.</li>
       <li>Fatto: l'indirizzo resta lo stesso e non va salvato di nuovo. Entro 2 minuti questa pagina torna a «Collegato».</li>

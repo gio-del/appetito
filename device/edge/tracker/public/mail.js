@@ -37,7 +37,10 @@ function render() {
   else if (d.update && fresh && st.ok) state('Collegato, ma c\'è uno script più nuovo da pubblicare: segui i passi qui sotto. Finché non lo fai la posta funziona come prima.', 'pa-new');
   else if (!st.ok) state(`Problema (${hm(st.at)}): ${st.error || 'sconosciuto'}`, 'pa-new');
   else state(`Collegato · ultimo controllo ${hm(st.at)} · ${st.accepted || 0} mail entrate${st.rejectedCount ? `, ${st.rejectedCount} scartate` : ''}`, 'pa-ok');
-  $('ml-use').hidden = !(linked && st.alias && st.lastOk);
+  // The last mail was a real send: Gmail keeps it in Sent too. Only said when the script is already the new one (an older
+  // script has the «script più nuovo» notice above instead).
+  $('ml-send-warn').hidden = !(linked && fresh && st.ok && !d.update && d.send && d.send.via === 'send' && (st.scriptVersion || 1) >= 4);
+  $('ml-use').hidden =!(linked && st.alias && st.lastOk);
   $('ml-alias').textContent = st.alias || '';
   const ts = $('ml-test-st');
   if (d.testPending) { ts.className = 'small muted'; ts.textContent = 'Richiesta inviata: parte entro 2 minuti…'; }
