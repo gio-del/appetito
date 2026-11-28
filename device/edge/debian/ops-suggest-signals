@@ -20,7 +20,7 @@ const WINDOWS_FILE = process.env.CLAUDE_USAGE_WINDOWS || path.join(HOME, '.local
 const PENDING = process.env.HS_SIGNALS_PENDING || '/var/lib/hs-updates/pending.json';
 const DEPLOYLOG = process.env.HS_SIGNALS_DEPLOYLOG || path.join(HOME, '.local/state/deploy.log');
 // Thresholds (the prompt shows them to Claude, a proposal's acceptance criteria refer to them).
-const T = { costRise: 0.25, costMin: 5, prefix: 24000, retries: 2, denied: 3, errors: 2, outputKBPerRun: 30, explorePerRun: 15, unused: 50,
+const T = { costRise: 0.25, costMin: 5, prefix: 30000, retries: 2, denied: 3, errors: 2, outputKBPerRun: 30, explorePerRun: 15, unused: 50,
   monitorRepeat: 2, lintRepeat: 3, advisoryDays: 7, appDays: 10, reverts: 1, deployFailed: 3 };
 
 const day = s => new Date(s + 'T00:00:00Z');

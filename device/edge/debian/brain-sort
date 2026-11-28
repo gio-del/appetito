@@ -134,13 +134,16 @@ fi
 CPROP=$HOME/.cache/brain-propose/smistamento-regole.md
 [ -z "$condense" ] || { rm -f "$CPROP"; msg="$msg
 Impostazioni/Smistamento.md ha $condense esempi: proponi le regole condensate secondo «Filoni: regole condensate»."; }
+# The scratch dirs for brain-cal and brain-propose files are outside the vault: without --add-dir the CLI denies ls there.
+mkdir -p "$HOME/.cache/brain-cal" "$HOME/.cache/brain-propose"
+snap > "$ST/pre"
 cd "$V"
 log "model ${MODEL:-default}"
 run=$(date '+%F_%H%M')_sort
 rc=0
 timeout 1800 "$AI_RUN" -p "$msg" ${MODEL:+--model "$MODEL"} --output-format stream-json --verbose \
 	--no-session-persistence --append-system-prompt "$(cat "$PROMPT")" \
-	--strict-mcp-config --disable-slash-commands --permission-mode dontAsk --disallowedTools "WebFetch WebSearch" \
+	--strict-mcp-config --disable-slash-commands --permission-mode dontAsk --add-dir "$HOME/.cache/brain-cal" "$HOME/.cache/brain-propose" --disallowedTools "WebFetch WebSearch" \
 	--allowedTools "Read Write Edit Glob Grep Bash(mkdir *) Bash(mv *) Bash(cp *) Bash(ls *) Bash(date *) Bash(brain-cal *) Bash(brain-propose *) Read(/$ANSWERS/*.json)" \
 	> "$ST/last-run.jsonl" 2> "$ST/last-run.err" || rc=$?
 hs-runlog "$ST/runs" "$run" "$ST/last-run.jsonl" "$ST/last-run.err" || log "hs-runlog failed"
@@ -194,6 +197,20 @@ if [ "$rc" -ne 0 ] || [ -z "$res" ] || printf '%s' "$res" | grep -q '"is_error":
 	write_status no
 	filoni
 	log "failed (rc=$rc): ${res:-no result} $(tail -c 300 "$ST/last-run.err" | tr '\n' ' ')"
+	exit 1
+fi
+# A "successful" run that left items untouched after a denied tool did nothing (2026-11-26: two mails
+# stayed in Inbox, were marked seen and nobody was told): a failure, so the items are not marked seen,
+# the run is retried after an hour and hs-monitor opens an issue on the exit code.
+snap > "$ST/post"
+stuck=$(printf '%s\n' "$ready" | awk -v A="$ST/pre" -v B="$ST/post" 'FILENAME==A{p=$0; sub(/^[^ ]* [^ ]* /, "", p); a[p]=$0; next}
+	FILENAME==B{b[$0]=1; next} $0 != "" && ($0 in a) && (a[$0] in b) {n++} END{print n+0}' "$ST/pre" "$ST/post" -)
+rm -f "$ST/pre" "$ST/post"
+if [ "$stuck" -gt 0 ] && [ -n "$den" ]; then
+	echo "$now" > "$ST/failed-at"
+	write_status no
+	filoni
+	log "failed: $stuck item(s) left untouched after denied tools ($den)"
 	exit 1
 fi
 rm -f "$ST/failed-at"

@@ -147,4 +147,24 @@ run2
 grep -q '^- Mario Rossi → ai-genie$' "$SM" || fail "rules not applied"
 [ "$(sed -n '/^## Esempi/,$p' "$SM" | grep -c '^- ')" = 0 ] || fail "examples not replaced"
 grep -q '^900.json ' "$H/.local/state/brain/answers-seen" || fail "condensation answer not marked seen"
+# A "successful" run that leaves its items untouched after a denied tool (2026-11-26) is a failure:
+# exit 1, failed status, the item not marked seen. With the item handled, a denial alone is fine.
+H=$t/h3; V=$H/vault; mkdir -p "$V/Inbox" "$t/st3"
+echo m > "$V/Inbox/ferma.md"; touch -d '2 hours ago' "$V/Inbox/ferma.md"
+run3() { HOME=$H BRAIN_ANSWERS=$t/ans2 BRAIN_STATUS_DIR=$t/st3 BRAIN_QUIET_S=60 HS_AI_RUN=${S%/brain-sort}/ai-run PATH=$B:$PATH sh -c ". /dev/null; $(sed 's|^export PATH=.*|export LANG=C.UTF-8 CLAUDE_CODE_TMPDIR=$HOME/.cache/claude-tmp|' "$S")"; }
+cat > "$B/claude" <<'Y'
+#!/bin/sh
+case $* in *'--add-dir '*/.cache/brain-cal*/.cache/brain-propose*) ;; *) echo "no add-dir" >&2; exit 3 ;; esac
+[ -z "$MOVE" ] || mv "$HOME/vault/Inbox/ferma.md" "$HOME/vault/fatta.md"
+echo '{"type":"result","subtype":"success","is_error":false,"num_turns":3,"total_cost_usd":0,"permission_denials":[{"tool_name":"Bash"}]}'
+Y
+if run3; then fail "untouched items after a denial: run should fail"; fi
+[ "$(jq -r .outcome "$t/st3/brain-sort.json")" = failed ] || fail "untouched: status outcome"
+[ "$(jq -r .error_category "$t/st3/brain-sort.json")" = permesso ] || fail "untouched: category $(jq -r .error_category "$t/st3/brain-sort.json")"
+grep -q 'ferma.md' "$H/.local/state/brain/seen" && fail "untouched item marked seen"
+[ -s "$H/.local/state/brain/failed-at" ] || fail "untouched: failed-at not set"
+grep -q 'left untouched after denied tools (Bash)' "$H/.local/state/brain/sort.log" || fail "untouched: not logged"
+rm -f "$H/.local/state/brain/failed-at"
+MOVE=1 run3 || fail "handled item with a denial: run should succeed"
+[ "$(jq -r .outcome "$t/st3/brain-sort.json")" = ok ] || fail "handled: status outcome"
 echo "ok brain-sort"

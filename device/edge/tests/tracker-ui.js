@@ -1173,12 +1173,12 @@ async function main() {
       cartella: `Projects/${nome}`, hub: `Projects/${nome}/${nome}.md`, workspace: [{ macchina: 'pc', percorso: '~/Projects/' + nome }], persone: [], parole_chiave: [],
       conteggi: { mail_nuove: 0, task_aperti: 0, sessioni: 0, sessioni_in_errore: 0 }, ultima_sessione: null, task: [], timeline: [], ...o });
     const data = (min, extra = {}) => ({ aggiornato: new Date(Date.now() - min * 60000).toISOString(), errori: ['Projects/X/X.md: id mancante'], radicale: true,
-      senza_filone: [{ titolo: 'Rispondere al recruiter', scadenza: '2026-12-01', origine: 'Archive/Inbox/2026-11/x.md', uid: 'u1' }],
+      senza_filone: [{ titolo: 'Rispondere al recruiter', scadenza: '2099-12-01', origine: 'Archive/Inbox/2026-11/x.md', uid: 'u1' }],
       filoni: [
         F('ai-genie', 'AI-GENIE', { correlati: ['paper-riegel'], correlati_non_risolti: ['Vecchio appunto'], persone: ['[[Di Nitto]]'],
           conteggi: { mail_nuove: 2, task_aperti: 1, sessioni: 3, sessioni_in_errore: 1 },
           ultima_sessione: { id: 'cccccccc-1111-2222-3333-444444444444', fine: '2026-11-24T18:40', riassunto: 'Revisione sez. 3-4; deciso di chiedere al prof i dati', stato_riassunto: 'ok' },
-          task: [{ titolo: 'Mandare i commenti', scadenza: '2026-11-28', origine: null, uid: 't1' }], timeline: tl, ...extra }),
+          task: [{ titolo: 'Mandare i commenti', scadenza: '2099-03-15', origine: null, uid: 't1' }], timeline: tl, ...extra }),
         F('home-server', 'Home server', { direzione: 'server', ambiente: 'terminale-claude', timeline: [{ tipo: 'nota', data: '2026-11-20', id: 'r1', titolo: 'avvio', percorso: null, dettaglio: {}, link: [] }] }),
         F('appetito', 'Appetito', { parent: 'home-server', direzione: 'server', conteggi: { mail_nuove: 0, task_aperti: 3, sessioni: 1, sessioni_in_errore: 0 } }),
         F('pausa', hostile, { stato: 'in pausa', hub: '../../etc/passwd.md' }),
@@ -1227,7 +1227,7 @@ async function main() {
       if (L.badges.join('|') !== '1 sessione senza riassunto=1|2 mail nuove=2|1 task aperto=1') errs.push(`${tag}: contatori ${L.badges}`);
       if (!/24 nov.*Revisione sez\. 3-4/.test(L.last || '')) errs.push(`${tag}: ultima sessione «${L.last}»`);
       if (!/AI-GENIE.*2 mail nuove.*1 sessione senza riassunto/.test(L.look)) errs.push(`${tag}: da guardare «${L.look}»`);
-      if (L.passi.length !== 1 || !/^Mandare i commenti.*28 nov.*AI-GENIE/.test(L.passi[0])) errs.push(`${tag}: prossimi passi di tutti ${JSON.stringify(L.passi)}`);
+      if (L.passi.length !== 1 || !/^Mandare i commenti.*15 mar.*AI-GENIE/.test(L.passi[0])) errs.push(`${tag}: prossimi passi di tutti ${JSON.stringify(L.passi)}`);
       if (!L.over || !L.list) errs.push(`${tag}: lista o «Cosa ti aspetta» nascosti`);
       if (!/Senza filone · 1/.test(L.loose) || !/Rispondere al recruiter/.test(L.loose)) errs.push(`${tag}: senza filone «${L.loose}»`);
       if (!/Aggiornato 3 min fa/.test(L.upd) || !/1 problema/.test(L.errs)) errs.push(`${tag}: freschezza «${L.upd}» «${L.errs}»`);

@@ -21,9 +21,9 @@ run() { # start issue attempt outcome cost prefix denied outKB lettura
 	run "2026-10-05 10:00" 101 1 chiusa 2 20000 0 10 5; printf ,
 	run "2026-10-06 10:00" 102 1 chiusa 2 20000 0 10 5; printf ,
 	run "2026-10-15 10:00" 103 1 chiusa 4 30000 2 40 20; printf ,
-	run "2026-10-16 10:00" 103 2 consegnata 3 30000 1 40 20; printf ,
-	run "2026-10-17 10:00" 104 3 chiusa 3 30000 0 40 20; printf ,
-	run "2026-10-18 10:00" 105 1 errore 1 30000 0 40 20
+	run "2026-10-16 10:00" 103 2 consegnata 3 34000 1 40 20; printf ,
+	run "2026-10-17 10:00" 104 3 chiusa 3 34000 0 40 20; printf ,
+	run "2026-10-18 10:00" 105 1 errore 1 34000 0 40 20
 	printf ']}\n'
 } > "$t/runs.json"
 cat > "$t/agg.json" <<EOF
@@ -65,7 +65,7 @@ check "deploys failed in 7 days" "$(k sig-deploy-failed '"\(.failedCheck) \(.fai
 check "byReason, old lines without a reason" "$(k sig-deploy-failed '.byReason | to_entries | map("\(.key)=\(.value)") | join(",")')" "check: ?=1,install: caddy=1,check: test:foo.sh=2"
 }
 check "cost 7d vs previous, over" "$(s '.[0] | "\(.usd) \(.prevUsd) \(.runs) \(.over)"')" "11 4 4 true"
-check "prefix over 24k" "$(s '.[1] | "\(.avgPrefixTokens) \(.prevAvgPrefixTokens) \(.over)"')" "30000 20000 true"
+check "prefix over 30k" "$(s '.[1] | "\(.avgPrefixTokens) \(.prevAvgPrefixTokens) \(.over)"')" "33000 20000 true"
 check "retried issues (attempt >= 2)" "$(s '.[2] | "\(.issues | join(",")) \(.over)"')" "103,104 true"
 check "handed over" "$(s '.[3].issues | join(",")')" "103"
 check "denied at threshold" "$(s '.[4] | "\(.count) \(.over) \(.byTool.Bash)"')" "3 true 3"
