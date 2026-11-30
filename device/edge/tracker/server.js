@@ -1098,6 +1098,7 @@ async function autoRunNow(b) {
   if (autoStarts.length >= AUTO_PER_HOUR) throw new HttpError(429, `massimo ${AUTO_PER_HOUR} avvii manuali all'ora`);
   autoStarts.push(Date.now());
   const req = { id: crypto.randomBytes(8).toString('hex'), at: Math.floor(Date.now() / 1000), issue };
+  if (b.clearUsage === true) req.clearUsage = true; // issue 729: ops-auto-request drops the saved weekly value, the round reads the real one
   await writeAtomic(AUTO_REQUEST, JSON.stringify(req) + '\n');
   return { ok: true, pending: req };
 }

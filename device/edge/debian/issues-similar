@@ -3,4 +3,6 @@
 # issues whose title/description look like the given ones, one per line "id<TAB>score<TAB>state<TAB>title",
 # best first; nothing = no candidate. Deterministic, no Claude; proposals are left out (untrusted text).
 # Usage: issues-similar TITLE [BODY]   (repo: $ISSUES_REPO, default ~/home-server)
+hs_help() { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; }
+case ${1:-} in -h | --help) hs_help; exit 0 ;; -*) echo "issues-similar: opzione sconosciuta: $1" >&2; hs_help >&2; exit 2 ;; esac
 exec /usr/local/bin/node /opt/hs-tracker/issues.js --similar "$@"

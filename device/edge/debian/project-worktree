@@ -8,6 +8,8 @@
 #   project-worktree prune NAME           delete local issue/* branches (+ clean worktree) whose PR is merged, and empty issue/* / claude/* ones; the rest goes in $HS_LEFTOVERS_DIR/NAME (read by gateway-sync); skipped while ops-auto runs
 # N is the issue number (digits; for a Project on GitHub the Project's own issue number).
 # HS_PROJECTS_DIR (~/projects) and HS_WORK_DIR (~/.local/state/ops-auto/work) override the places.
+hs_help() { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; }
+case ${1:-} in -h | --help) hs_help; exit 0 ;; -*) echo "project-worktree: opzione sconosciuta: $1" >&2; hs_help >&2; exit 2 ;; esac
 set -eu
 PROJ=${HS_PROJECTS_DIR:-$HOME/projects}
 WORK=${HS_WORK_DIR:-$HOME/.local/state/ops-auto/work}

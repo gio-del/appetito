@@ -6,6 +6,8 @@
 # value outside the schema falls back to `headless`. Fixed rules whatever the backend: no MCP servers
 # (--strict-mcp-config, issues 113, 121) and no web tools (WebFetch/WebSearch denied or not in --tools):
 # a call without them is refused, so a new job can't forget them.
+hs_help() { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; }
+case ${1:-} in --help) [ $# -eq 1 ] && { hs_help; exit 0; } ;; esac # the other options are the CLI's own: passed on
 set -eu
 strict= web=
 for a in "$@"; do

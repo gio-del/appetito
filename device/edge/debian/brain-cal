@@ -8,6 +8,8 @@
 # CATEGORIA (tasks only, issue 690): filone:<id> or senza-filone. On add/edit it replaces any filone
 # category already in the file (other categories, e.g. tags set in tasks.org, stay); on list only the
 # tasks with that category are printed.
+hs_help() { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; }
+case ${1:-} in -h | --help) hs_help; exit 0 ;; -*) echo "brain-cal: opzione sconosciuta: $1" >&2; hs_help >&2; exit 2 ;; esac
 set -eu
 . "${HS_ENV_FILE:-/etc/home-server.env}"
 B=http://127.0.0.1:5232/$HS_USER

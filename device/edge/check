@@ -124,6 +124,8 @@ if [ -n "$CHANGED" ]; then
 		[ -f "$t" ] || continue
 		sh "$t" > "$T/out" 2>&1 || { grep -i fail "$T/out" > "$T/out.f"; mv "$T/out.f" "$T/out"; fail "test $t"; }
 	done < "$T/sel"
+	# the copy of Appetito is tried before the commit, not at 4 a.m. (issue 702): a no-op unless a file of appetito/files or the deploy is touched
+	if [ -f scripts/appetito-precommit ] && ! sh scripts/appetito-precommit "$@" > "$T/out" 2>&1; then fail "appetito-precommit"; fi
 fi
 
 n=$(wc -l < "$T/files")

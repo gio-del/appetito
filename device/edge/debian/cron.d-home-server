@@ -17,7 +17,7 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 */2 * * * * root hs-run mail-fetch /usr/local/sbin/mail-fetch
 #@ [Second brain] Mail di riepilogo | Ogni 15 minuti | Una mail al giorno (dall'ora scelta nelle Impostazioni) con sicurezza, lavoro fatto e cosa aspetta te; subito una mail se la batteria è quasi scarica; spenta finché non colleghi la mail
 */15 * * * * root hs-run mail-digest /usr/local/sbin/mail-digest
-#@ [Second brain] Controllo del ponte mail | Ogni 5 minuti (una mail al giorno dalle 10) | Il server manda una mail al tuo indirizzo +edge e controlla che torni entro 30 minuti, poi la cestina (nell'Inbox mai); esito nella card «Ponte mail» e nella mail del mattino, una issue se fallisce; spento finché non colleghi la mail
+#@ [Second brain] Controllo del ponte mail | Ogni 5 minuti (una mail al giorno dalle 10) | Il server manda una mail al tuo indirizzo +edge e controlla che torni entro 3 ore, poi la cestina (nell'Inbox mai); esito nella card «Ponte mail» e nella mail del mattino, una issue se fallisce; spento finché non colleghi la mail
 */5 * * * * root hs-run mail-canary /usr/local/sbin/mail-canary
 #@ [Progetti] Calendario di studio | Ogni 15 minuti | Crea nel tuo calendario gli eventi settimanali «Studio: …» dai giorni scritti dal tutor (calendario.md); tocca solo quelli; se ne salta una riga lo dice la mail del mattino
 */15 * * * * root hs-run studio-calendar-sync /usr/local/sbin/studio-calendar-sync

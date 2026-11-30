@@ -5,6 +5,8 @@
 #   brain-propose TITLE DESC-FILE ORIGIN [PARENT-ID] [LABEL...]
 # PARENT-ID ("" for none) must be another proposal (an epic proposed earlier). Prints the new id
 # and the tracker link that opens it (https://HOST:8444/#NNN, issue 043).
+hs_help() { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; }
+case ${1:-} in -h | --help) hs_help; exit 0 ;; -*) echo "brain-propose: opzione sconosciuta: $1" >&2; hs_help >&2; exit 2 ;; esac
 set -eu
 . /etc/home-server.env
 [ $# -ge 3 ] && [ -f "$2" ] || { sed -n '5,7s/^# //p' "$0" >&2; exit 2; }

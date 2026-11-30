@@ -808,6 +808,30 @@ async function main() {
     if (errs.length) { failed++; console.log(`FAIL limiti (${k.name}):`); for (const e of errs) console.log('    ' + e); }
     else console.log(`ok limiti (${k.name}): due segni 50/80, un solo segno se uguali, età del dato`);
   }
+  // Stato «quota» (issue 727): testo diverso se è superato solo il limite dei programmati o anche quello manuale.
+  for (const k of CASES.filter(k => !k.active && !k.open)) {
+    await c.send('Emulation.setDeviceMetricsOverride', { width: k.width, height: k.height, deviceScaleFactor: 1, mobile: k.mobile });
+    const loaded = c.once('Page.loadEventFired');
+    await c.send('Page.navigate', { url: `${base}/auto.html` });
+    await loaded;
+    const ready = await waitFor(() => evaluate(`typeof renderHero === 'function' && !!document.querySelector('#au-hero')`));
+    if (!ready) { failed++; console.log(`FAIL testo quota (${k.name}): pagina /auto.html non caricata`); continue; }
+    const got = await evaluateRead(`(() => { const now = Math.floor(Date.now() / 1000), out = {};
+      const run = (manualUntil, util) => { renderHero({ code: 'quota', repo: { dirty: false, freeAt: 0 }, counts: {}, queueTotal: 1, nextSlot: now + 600,
+        gates: { quotaMax: 75, quotaManualMax: 80, week: { util, reset: now + 86400 }, quotaUntil: now + 86400, manualQuotaUntil: manualUntil } });
+        const l = document.querySelector('#au-hero .hero-line'), b = document.querySelector('#au-hero .au-start');
+        return { text: l.textContent, off: b.disabled, inside: l.getBoundingClientRect().right <= innerWidth , reset: (() => { const r = document.querySelector('#au-hero .au-reset'); return r ? r.getBoundingClientRect().right <= innerWidth : null; })() }; };
+      out.sched = run(null, 77); out.manual = run(now + 86400, 84); return out; })()`);
+    const errs = [];
+    if (!/fino al limite per l'avvio manuale \(80%/.test(got.sched.text) || got.sched.off) errs.push(`solo programmati: «${got.sched.text}»`);
+    if (!/al 84%, oltre anche il limite per l'avvio manuale \(80%\)\. Riparte da solo .*alza il limite manuale/.test(got.manual.text) || !got.manual.off) errs.push(`oltre il manuale: «${got.manual.text}»`);
+    if (got.sched.reset !== null) errs.push('«Ho azzerato la quota» presente con il solo limite dei programmati');
+    if (got.manual.reset !== true) errs.push('«Ho azzerato la quota» assente o fuori dallo schermo oltre il limite manuale');
+    if (/avvia un giro a mano/.test(got.sched.text + got.manual.text)) errs.push('consiglio vecchio ancora presente');
+    if (!got.sched.inside || !got.manual.inside) errs.push('testo fuori dallo schermo');
+    if (errs.length) { failed++; console.log(`FAIL testo quota (${k.name}):`); for (const e of errs) console.log('    ' + e); }
+    else console.log(`ok testo quota (${k.name}): due testi distinti, pulsante coerente`);
+  }
   // Consumo per backend (issue 253): una riga per backend con run, token e costo; nascosta senza dati; nessun overflow.
   for (const k of CASES.filter(k => !k.active && !k.open)) {
     await c.send('Emulation.setDeviceMetricsOverride', { width: k.width, height: k.height, deviceScaleFactor: 1, mobile: k.mobile });
@@ -1348,6 +1372,17 @@ async function main() {
       await c.send('Emulation.setUserAgentOverride', { userAgent: '' });
       await c.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     }
+    // issue 724: an open filone follows the export on the tick: changed data is redrawn, an open node stays open, a removed filone is said so
+    write(data(3)); await goto('filoni.html#ai-genie');
+    if (!await waitFor(() => evaluate(`document.querySelectorAll('.fl-node').length === 5 && /PC ~\\/Projects\\/AI-GENIE/.test(document.querySelector('.fl-rel')?.textContent || '')`))) errs.push('724: filone non caricato');
+    await evaluate(`document.querySelector('.fl-node[data-nid="bbbbbbbb-1111-2222-3333-444444444444"] .fl-row').click()`);
+    const g = data(3); g.filoni[0].workspace = [{ macchina: 'edge', percorso: '~/altra-cartella' }];
+    write(g); await evaluate(`tick()`);
+    if (!await waitFor(() => evaluate(`/server ~\\/altra-cartella/.test(document.querySelector('.fl-rel')?.textContent || '') && !/AI-GENIE/.test(document.querySelector('.fl-rel')?.textContent || '')`))) errs.push('724: dettaglio non aggiornato dopo il tick');
+    if (await evaluate(`document.querySelector('.fl-node[data-nid="bbbbbbbb-1111-2222-3333-444444444444"] .fl-row').getAttribute('aria-expanded')`) !== 'true') errs.push('724: nodo aperto richiuso dal tick');
+    const g2 = data(3); g2.filoni = g2.filoni.filter(f => f.id !== 'ai-genie');
+    write(g2); await evaluate(`tick()`);
+    if (!await waitFor(() => evaluate(`/Filone non trovato/.test(document.getElementById('fl-msg').textContent) && !document.querySelector('.fl-node')`))) errs.push('724: filone tolto non segnalato');
     // stale, missing, unreadable
     write(data(42));
     await goto('filoni.html');

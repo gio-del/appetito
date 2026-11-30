@@ -52,7 +52,7 @@ const STATES = {
   idle: ['In attesa', 'moon', 'calm', 'Aspetta il prossimo giro programmato (:07 e :37)'],
   empty: ['Niente in coda', 'done', 'ok', 'Nessuna issue da lavorare'],
   paused: ['In pausa', 'pause', 'warn', 'Messo in pausa dalla pagina Impostazioni'],
-  quota: ['Fermo per la quota', 'gauge', 'warn', 'Quota settimanale oltre il limite dei giri programmati: Avvia ora funziona fino al limite per l\'avvio manuale (pagina Impostazioni). Se hai azzerato la quota, avvia un giro a mano'],
+  quota: ['Fermo per la quota', 'gauge', 'warn', 'Quota settimanale oltre il limite dei giri programmati: Avvia ora funziona solo fino al limite per l\'avvio manuale (pagina Impostazioni)'],
   error: ['Errore all\'ultimo giro', 'alert', 'bad', 'L\'ultimo giro è finito con un errore (riprova al prossimo)'],
   resume: ['Riprende', 'half', 'info', 'Un giro interrotto (limite 5 ore, timeout, errore) ha lasciato lavoro non committato: il prossimo giro riprende quella issue da lì'],
   dirty: ['Modifiche da committare', 'branch', 'warn', 'Nel repo ci sono modifiche non salvate: non parte finché non sono committate'],
@@ -143,10 +143,10 @@ async function api(method, url, body) {
   return data;
 }
 
-async function start(issue, btn) {
+async function start(issue, btn, extra) {
   if (btn) btn.disabled = true;
   try {
-    await api('POST', '/api/auto/run', issue ? { issue } : {});
+    await api('POST', '/api/auto/run', Object.assign(issue ? { issue } : {}, extra || {}));
     toast(issue ? `Richiesta inviata: #${issue} parte entro un minuto` : 'Richiesta inviata: parte entro un minuto');
     await load();
   } catch (e) { toast(e.message, true); if (btn) btn.disabled = false; }
@@ -177,9 +177,28 @@ const issueLink = (id, title) => h('a', { class: 'ilink', href: String(id).inclu
 
 // ---------- sections ----------
 
+// Two texts for the quota state (issue 727): only the scheduled limit passed, or the manual one too.
+function quotaText(g) {
+  if (g.manualQuotaUntil) {
+    const w = g.week || {}, when = g.manualQuotaUntil;
+    return `Quota settimanale al ${w.util != null ? w.util : '?'}%, oltre anche il limite per l'avvio manuale (${g.quotaManualMax}%). Riparte da solo ${dayHm(when)}; per avviare prima alza il limite manuale nella pagina Impostazioni.`;
+  }
+  return `Quota settimanale oltre il limite dei giri programmati (${g.quotaMax}%): Avvia ora funziona fino al limite per l'avvio manuale (${g.quotaManualMax}%, pagina Impostazioni).`;
+}
+
+// Issue 729: the saved weekly value only changes at the end of a round, so after the owner reset the quota
+// the manual start stays blocked. This drops it (via the request file) and starts a round that reads the real one.
+function resetBtn(st) {
+  if (!st || st.code !== 'quota' || !(st.gates && st.gates.manualQuotaUntil) || D.pending) return null;
+  return h('button', { class: 'btn au-reset', tip: 'Se hai già azzerato la quota settimanale: toglie il valore salvato e avvia un giro che legge quello vero. Se è ancora oltre il limite, il blocco riprende.',
+    onclick: e => { if (confirm('Hai azzerato la quota settimanale? Avvio un giro che rilegge il valore vero.')) start(null, e.currentTarget, { clearUsage: true }); } },
+    icon('gauge'), h('span', null, 'Ho azzerato la quota'));
+}
+
 function renderHero(st) {
   const [label, ic, tone, explain] = STATES[st ? st.code : 'error'] || STATES.error;
   let frac = 0, center = null, line = explain;
+  if (st && st.code === 'quota') line = quotaText(st.gates || {});
   if (st && st.code === 'working' && st.current && st.current.start) {
     frac = (nowS() - st.current.start) / 3600;
     center = ticker(() => dur(nowS() - st.current.start), 'hero-time');
@@ -204,7 +223,7 @@ function renderHero(st) {
   }
   $('#au-hero').replaceChildren(
     h('div', { class: `orb ${tone}`, tip: explain }, h('div', { class: 'orb-ring' }, ring(frac, tone)), h('div', { class: 'orb-core' }, icon(ic, 'orb-ic'), center)),
-    h('div', { class: `hero-label ${tone}` }, label), h('div', { class: 'hero-line muted' }, line), btn, chips);
+    h('div', { class: `hero-label ${tone}` }, label), h('div', { class: 'hero-line muted' }, line), btn, resetBtn(st), chips);
 }
 
 function toolCounts(counts) {

@@ -702,6 +702,7 @@ if (require.main === module && process.argv[2] === '--new') {
   for (let k = 0; k < a.length; k++) {
     if (a[k] === '--owner-confirmed') { o.ownerConfirmed = true; continue; }
     if (keys[a[k]]) { if (a[k + 1] === undefined) { console.error(`${a[k]}: valore mancante`); process.exit(2); } o[keys[a[k]]] = a[++k]; }
+    else if (/^-/.test(a[k])) { console.error(`issues-new: opzione sconosciuta: ${a[k]}`); process.exit(2); }
     else if (!title) title = a[k];
     else { console.error(`argomento inatteso: ${a[k]}`); process.exit(2); }
   }

@@ -4,6 +4,8 @@
 # ssh-login-watch): writers append (>>, O_APPEND), so they go on at the new end. With --keep-days N
 # no line dated YYYY-MM-DD (at line start) newer than N days is dropped, even above the limit.
 # Run daily by each user's crontab on its own files. Prints only the file name and bytes removed.
+hs_help() { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; }
+case ${1:-} in -h | --help) hs_help; exit 0 ;; --keep-days) ;; -*) echo "log-trim: opzione sconosciuta: $1" >&2; hs_help >&2; exit 2 ;; esac
 set -eu
 keep=
 [ "${1:-}" = --keep-days ] && { keep=$2; shift 2; }

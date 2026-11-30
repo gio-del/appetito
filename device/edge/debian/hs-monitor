@@ -254,7 +254,7 @@ const MAIL_TODO = {
   script: "Errore dello script Apps Script, o script pubblicato più vecchio della versione che il server conosce (allora la pagina Mail del tracker mostra «Aggiorna lo script»: passo dell'owner). Guarda `error` e `scriptVersion` in `/var/lib/mail-status/status.json`.",
   timeout: 'Google non ha risposto entro 120 s. Di solito passa da sé: il controllo riprova dopo 2 ore (al massimo 3 volte al giorno). Se si ripete, controlla la rete del server (DNS di AdGuard, Tailscale) e se fallisce anche `mail-fetch`.',
   rete: 'Il server non raggiunge Google (DNS o rete). Il controllo riprova dopo 2 ore. Controlla AdGuard (DNS upstream), la connessione del telefono e se fallisce anche `mail-fetch` (`/var/lib/edge-status/jobs.json`).',
-  'non arrivata': "La mail di controllo è partita ma `list` non l'ha restituita entro 30 minuti. Cause probabili: `mail-fetch` fermo (`/var/lib/edge-status/jobs.json`), un filtro di Gmail che sposta o cancella le mail all'indirizzo +edge, la ricerca dello script (`to:`/`deliveredto:`) che non la trova più.",
+  'non arrivata': "La mail di controllo è partita ma `list` non l'ha restituita entro 3 ore. Cause probabili: `mail-fetch` fermo (`/var/lib/edge-status/jobs.json`), un filtro di Gmail che sposta o cancella le mail all'indirizzo +edge, la ricerca dello script (`to:`/`deliveredto:`) che non la trova più.",
 };
 function mailBridge(j, state) {
   if (!j || typeof j !== 'object' || j.ok !== false || !j.lastError || typeof j.lastError !== 'object') return [];

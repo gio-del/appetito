@@ -25,6 +25,8 @@
 # (`merge`, called by projects-ci-watch, issue 232; GitHub auto-merge is no longer requested) only when the PR touches none of:
 # .github/, dependency manifests/locks, Dockerfiles, deploy files, .hs-tools; otherwise the owner merges. Everything best-effort
 # after the PR exists: the PR url is printed first.
+hs_help() { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; }
+case ${1:-} in -h | --help) hs_help; exit 0 ;; -*) echo "projects-publish: opzione sconosciuta: $1" >&2; hs_help >&2; exit 2 ;; esac
 set -eu
 export LC_ALL=C
 TOKEN=$HOME/.secrets/git-github

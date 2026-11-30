@@ -4,4 +4,6 @@
 # prints its path, and on stderr the look-alike issues of issues-similar. Then write the body into the file.
 # Usage: issues-new TITLE [--status backlog|todo|in-progress] [--parent N] [--labels a,b] [--blocked-on X]
 #                         [--related N,M] [--body TEXT]       (repo: $ISSUES_REPO, default ~/home-server)
+hs_help() { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; }
+case ${1:-} in -h | --help) hs_help; exit 0 ;; esac
 exec /usr/local/bin/node /opt/hs-tracker/issues.js --new "$@"

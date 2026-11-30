@@ -40,6 +40,12 @@ answer() {
 }
 if [ $(($(date +%s) - at)) -gt 600 ]; then answer refused "richiesta scaduta"; exit 0; fi
 if [ -e "$ST/lock" ] && ! flock -n "$ST/lock" true; then answer refused "già al lavoro"; exit 0; fi
+# Issue 729: «Ho azzerato la quota»: drop the saved weekly value so the manual round reads the real one;
+# if it is still over the limit the round saves it again (no way around the limit).
+if [ "$(jq -r '.clearUsage // false' "$REQ")" = true ] && [ -e "$ST/usage" ]; then
+	rm -f "$ST/usage"
+	echo "$(date '+%F %T') request $id: valore quota tolto su richiesta dell'owner" >> "$ST/ops-auto.log"
+fi
 answer started
 # Detached from this job: a run can take up to an hour.
 setsid hs-run ops-auto "$HOME/bin/ops-auto" --manual ${issue:+--issue "$issue"} >> "$HOME/.local/state/ops-auto.log" 2>&1 < /dev/null &

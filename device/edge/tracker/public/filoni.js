@@ -473,8 +473,8 @@ function renderDetail(d) {
   const ol = el('ol', 'fl-tl');
   for (let i = nodes.length - 1; i >= 0; i--) {
     const n = nodes[i], li = el('li', 'fl-node t-' + (['sessione', 'mail', 'nota'].includes(n.tipo) ? n.tipo : 'nota'));
-    li.dataset.i = String(i);
-    const st = str(n.dettaglio?.stato_riassunto);
+    li.dataset.i = String(i); li.dataset.nid = str(n.id);
+    const st =str(n.dettaglio?.stato_riassunto);
     if (n.tipo === 'sessione' && st.startsWith('errore')) li.classList.add('bad');
     if (n.tipo === 'sessione' && st === 'in corso') li.classList.add('live');
     const row = el('button', 'fl-row'); row.type = 'button'; row.setAttribute('aria-expanded', 'false');
@@ -511,7 +511,7 @@ function renderDetail(d) {
 function backLink() { const a = el('a', 'fl-back'); a.href = '#'; a.append(icon('back'), el('span', null, 'Tutti i filoni')); return a; }
 
 // ---------- routing and refresh ----------
-let view = '';
+let view = '', lastDet = '';
 // Which panes show: wide = list always + the pane (overview or filone); narrow = list (+ overview below) or the filone alone.
 function layout() {
   const open = !!view;
@@ -527,11 +527,11 @@ async function route() {
     if (ID_RE.test(id)) {
       if (wide.matches && !lastList) { const { r, j } = await api('/api/filoni'); if (r.ok) { renderList(j); renderOver(j); } }
       const { r, j } = await api(`/api/filoni/${id}`);
-      if (r.status === 404) { msg.textContent = 'Filone non trovato: forse è stato rinominato o tolto.'; detBox.replaceChildren(backLink()); view = id; layout(); markCurrent(); return; }
+      if (r.status === 404) { msg.textContent = 'Filone non trovato: forse è stato rinominato o tolto.'; detBox.replaceChildren(backLink()); view = id; lastDet = '404'; layout(); markCurrent(); return; }
       if (!r.ok) throw new Error('http');
       showFresh(j);
       const changed = view !== id;
-      view = id; layout(); renderDetail(j); markCurrent();
+      view = id; layout(); lastDet = JSON.stringify(j); renderDetail(j); markCurrent();
       document.title = (j.filone ? str(j.filone.nome) || id : id) + ' · Filoni';
       if (changed) { document.querySelector('.fl-pane')?.scrollTo(0, 0); document.querySelector('.fl-main')?.scrollTo(0, 0); scrollTo(0, 0); }
     } else {
@@ -550,6 +550,32 @@ async function tick() {
     if (!r.ok) return;
     showFresh(j); renderList(j);
     if (!view) renderOver(j);
+  } catch { return; }
+  if (view) await refreshDetail(view);
+}
+// The open filone is fetched again; it is redrawn only if the data changed, keeping the open nodes, the scroll and the focus.
+async function refreshDetail(id) {
+  try {
+    const { r, j } = await api(`/api/filoni/${id}`);
+    if (view !== id) return;
+    if (r.status === 404) {
+      if (lastDet === '404') return;
+      lastDet = '404'; msg.textContent = 'Filone non trovato: forse è stato rinominato o tolto.'; detBox.replaceChildren(backLink()); return;
+    }
+    if (!r.ok) return;
+    const s = JSON.stringify(j);
+    if (s === lastDet) return;
+    lastDet = s; msg.textContent = '';
+    const open = [...detBox.querySelectorAll('.fl-node')].filter(li => li.querySelector('.fl-row')?.getAttribute('aria-expanded') === 'true').map(li => li.dataset.nid);
+    const act = document.activeElement, inDet = act && detBox.contains(act);
+    const fNode = inDet ? act.closest('.fl-node')?.dataset.nid : null;
+    const fIdx = inDet && !fNode ? [...detBox.querySelectorAll('button, a')].indexOf(act) : -1;
+    const sc = [document.querySelector('.fl-pane'), document.querySelector('.fl-main'), document.scrollingElement].map(x => x ? x.scrollTop : 0);
+    renderDetail(j);
+    for (const li of detBox.querySelectorAll('.fl-node')) if (open.includes(li.dataset.nid)) setOpen(li, true);
+    if (fNode) { for (const li of detBox.querySelectorAll('.fl-node')) if (li.dataset.nid === fNode) li.querySelector('.fl-row')?.focus({ preventScroll: true }); }
+    else if (fIdx >= 0) [...detBox.querySelectorAll('button, a')][fIdx]?.focus({ preventScroll: true });
+    [document.querySelector('.fl-pane'), document.querySelector('.fl-main'), document.scrollingElement].forEach((x, i) => { if (x) x.scrollTop = sc[i]; });
   } catch {}
 }
 // Search: «/» focuses it, ↓ goes to the first row, ↑/↓ move between rows, Esc clears.

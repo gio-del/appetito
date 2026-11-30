@@ -4,6 +4,8 @@
 # At most 3 actions, and only `view` ones (they open a page; never an `http` action, which would
 # carry a key). ntfy off (service not enabled, or no publisher token) = does nothing, exit 0.
 # Exit 1 when the send fails (callers can retry), 2 on bad arguments.
+hs_help() { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; }
+case ${1:-} in -h | --help) hs_help; exit 0 ;; esac
 set -eu
 [ -r /etc/home-server.env ] && . /etc/home-server.env
 SV=${HS_SERVICE_DIR:-/etc/hs-service}/ntfy

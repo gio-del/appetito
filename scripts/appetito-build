@@ -9,6 +9,7 @@
 # Prima del commit esegue scripts/appetito-check (valori personali, segreti, attribuzione): se trova qualcosa esce 1.
 # Esce 0 anche se non c'e' nulla di nuovo (nessun commit). Elenco: appetito/files.
 set -eu
+rev=${HS_APPETITO_REV:-HEAD}  # il pre-commit costruisce da un albero non ancora committato (scripts/appetito-precommit, issue 702)
 repo=$(cd "$(dirname "$0")/.." && pwd); list=''; out=''; msg=''
 envs=''
 show=0
@@ -28,12 +29,12 @@ done
 [ -n "$list" ] || list=$repo/appetito/files
 # L'elenco si legge dal commit HEAD, come i file: una modifica non committata non pubblica nulla.
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-if [ "${list#"$repo"/}" != "$list" ] && git -C "$repo" cat-file -e "HEAD:${list#"$repo"/}" 2>/dev/null; then
-  git -C "$repo" show "HEAD:${list#"$repo"/}" > "$tmp/list"
+if [ "${list#"$repo"/}" != "$list" ] && git -C "$repo" cat-file -e "$rev:${list#"$repo"/}" 2>/dev/null; then
+  git -C "$repo" show "$rev:${list#"$repo"/}" > "$tmp/list"
 else
   cp "$list" "$tmp/list"
 fi
-git -C "$repo" ls-tree -r --name-only HEAD > "$tmp/all"
+git -C "$repo" ls-tree -r --name-only "$rev" > "$tmp/all"
 : > "$tmp/sel"; rc=0
 while IFS= read -r line || [ -n "$line" ]; do
   case $line in ''|'#'*) continue ;; esac
@@ -67,14 +68,14 @@ mkdir -p "$out"
 [ -d "$out/.git" ] || git -C "$out" init -q -b main
 # Svuota la copia (tranne .git) e riscrive solo i file dell'elenco.
 find "$out" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-xargs -d '\n' git -C "$repo" archive HEAD -- < "$tmp/files" | tar -x --no-same-owner -C "$out"
+xargs -d '\n' git -C "$repo" archive "$rev" -- < "$tmp/files" | tar -x --no-same-owner -C "$out"
 if [ -d "$out/appetito/root" ]; then
   (cd "$out/appetito/root" && tar -c .) | tar -x --no-same-owner -C "$out"
   rm -rf "$out/appetito/root"
 fi
-# Controllo prima della pubblicazione (#486): se trova qualcosa la copia non viene committata.
+# Controllo prima della pubblicazione (#486): se trova qualcosa la copia non viene committata. Solo scripts/appetito-precommit lo salta (HS_APPETITO_NOCHECK=1, poi controlla da se i file toccati): mai una pubblicazione.
 # shellcheck disable=SC2086
-sh "$(dirname "$0")/appetito-check" "$out" $envs || { echo "pubblicazione bloccata dal controllo" >&2; exit 1; }
+[ "${HS_APPETITO_NOCHECK:-}" = 1 ] || sh "$(dirname "$0")/appetito-check" "$out" $envs || { echo "pubblicazione bloccata dal controllo" >&2; exit 1; }
 git -C "$out" add -A
 if git -C "$out" diff --cached --quiet; then echo "nessuna modifica: nessun commit"; exit 0; fi
 [ -n "$msg" ] || msg="Update $(date +%Y-%m-%d)"  # in inglese, come la storia del repo pubblico (issue 563)

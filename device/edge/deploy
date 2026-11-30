@@ -108,8 +108,8 @@ cpo "$D/vaultwarden-backup" "$D/library-backup" "$D/sumisura-backup" "$D/vaultwa
 	"$D/mail-setup" "$D/mail-fetch" "$D/mail-send" "$D/mail-digest" "$D/mail-canary" "$D/sumisura-vault" "$D/sumisura-tailor" "$D/studio-setup" "$D/studio-vault" "$D/studio-app-setup" "$D/studio-backup" "$D/studio-autocommit" \
 	"$D/studio-calendar-sync" "$D/studio-leetcode" "$D/studio-week" "$STAGE/sbin/"
 cpo "$D/edge-watch" "$D/dashboard-stats" "$D/rotate-secrets" "$D/phone-apps-check" "$STAGE/bin/"
-cp "$D/hs-run" "$D/hs-notify" "$D/hs-runlog" "$D/hs-setting" "$D/hs-security-enabled" "$D/vault-autocommit" "$D/brain-sort" "$D/brain-digest" "$D/brain-cal" "$D/brain-filoni" "$D/brain-propose" "$D/issues-housekeep" "$D/issues-lint" "$D/issues-next-id" "$D/issues-similar" "$D/issues-new" "$D/issues-context" "$D/gateway-projects" "$D/projects-publish" "$D/hs-attribution" "$D/hs-on-android" "$D/hs-secrets" "$D/projects-git" "$D/project-worktree" "$D/project-issue-body" "$D/brain-usage" "$D/log-trim" "$D/ai-run" "$D/ai-api" "$D/ai-delegate" "$STAGE/lbin/"
-cpo "$D/mail-inbox-move" "$D/sumisura-fetch-url" "$STAGE/lbin/"
+cp "$D/hs-run" "$D/hs-notify" "$D/hs-runlog" "$D/hs-setting" "$D/hs-security-enabled" "$D/vault-autocommit" "$D/brain-sort" "$D/brain-digest" "$D/brain-cal" "$D/brain-propose" "$D/issues-housekeep" "$D/issues-lint" "$D/issues-next-id" "$D/issues-similar" "$D/issues-new" "$D/issues-context" "$D/gateway-projects" "$D/projects-publish" "$D/hs-attribution" "$D/hs-on-android" "$D/hs-secrets" "$D/projects-git" "$D/project-worktree" "$D/project-issue-body" "$D/brain-usage" "$D/log-trim" "$D/ai-run" "$D/ai-api" "$D/ai-delegate" "$STAGE/lbin/"
+cpo "$D/brain-filoni" "$D/mail-inbox-move" "$D/sumisura-fetch-url" "$STAGE/lbin/"
 cp "$D"/brain/* "$STAGE/brain/"
 cp "$D"/questions/* "$STAGE/questions/"
 cpo "$D"/sumisura/* "$STAGE/sumisura/"

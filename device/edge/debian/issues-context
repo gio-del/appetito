@@ -3,4 +3,6 @@
 # cited repo files with lines/last commits/tests/main functions, docs/ lines naming them), never file
 # contents, at most 8 KB. Deterministic, no Claude; proposals are never read. ops-auto appends it to the
 # run's first message.   Usage: issues-context NNN [REPO]   (repo default: $ISSUES_REPO or ~/home-server)
+hs_help() { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; }
+case ${1:-} in -h | --help) hs_help; exit 0 ;; -*) echo "issues-context: opzione sconosciuta: $1" >&2; hs_help >&2; exit 2 ;; esac
 exec /usr/local/bin/node /opt/hs-tracker/context.js "$@"

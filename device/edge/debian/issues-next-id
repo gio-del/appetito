@@ -1,4 +1,6 @@
 #!/bin/sh
 # Next free issue number (issue 087): one above every file name in issues/open, done and proposed
 # (names only, proposals are never read). Use it for every issue written by hand. Usage: issues-next-id [REPO]
+hs_help() { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; }
+case ${1:-} in -h | --help) hs_help; exit 0 ;; -*) echo "issues-next-id: opzione sconosciuta: $1" >&2; hs_help >&2; exit 2 ;; esac
 exec /usr/local/bin/node /opt/hs-tracker/issues.js --next-id "${1:-$HOME/home-server}"

@@ -2,4 +2,6 @@
 # Shape-rule checker (issue 034, issues/README.md "Shape rules"): prints the open issues that break
 # a rule as JSON ([{id, rule, fp, msg}]). Same checks the tracker shows in the drawer
 # (/opt/hs-tracker/issues.js); hs-monitor turns them into monitor issues. Usage: issues-lint [REPO]
+hs_help() { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; }
+case ${1:-} in -h | --help) hs_help; exit 0 ;; -*) echo "issues-lint: opzione sconosciuta: $1" >&2; hs_help >&2; exit 2 ;; esac
 exec /usr/local/bin/node /opt/hs-tracker/issues.js --lint "${1:-$HOME/home-server}"

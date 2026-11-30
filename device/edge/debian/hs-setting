@@ -4,6 +4,8 @@
 # values from the file the tracker's /settings.html writes. A missing or invalid value falls back
 # to the same key in /etc/home-server.env (if valid), then to the schema default, so a corrupted
 # file can't push a job out of range. Bools print 1/0. Unknown key: exit 2.
+hs_help() { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; }
+case ${1:-} in -h | --help) hs_help; exit 0 ;; -*) echo "hs-setting: opzione sconosciuta: $1" >&2; hs_help >&2; exit 2 ;; esac
 set -eu
 SCHEMA=${HS_SETTINGS_SCHEMA:-/opt/hs-tracker/settings.schema.json}
 FILE=${HS_SETTINGS_FILE:-/var/lib/hs-settings/settings.env}
