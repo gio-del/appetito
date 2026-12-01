@@ -195,6 +195,7 @@ appetito/private
 # --- Esclusi dai test: leggono file privati del server dell'owner (issue 578) o usano valori personali come dato
 !device/edge/tests/ops-auto-log.sh
 !device/edge/tests/appetito-check.sh
+!device/edge/tests/appetito-precommit.sh
 !device/edge/tests/hs-secrets.sh
 !device/edge/tests/hs-protect-guard.sh
 !device/edge/tests/direzione.sh
