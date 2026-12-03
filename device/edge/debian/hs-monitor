@@ -653,6 +653,33 @@ function brainStateFor(name) {
 }
 if (process.argv[2] === '--brain-filoni-status-test') { console.log(brainFiloniStatus(fs.readFileSync(process.argv[3], 'utf8'))); process.exit(0); }
 if (process.argv[2] === '--brain-status-test') { console.log(brainStatus(fs.readFileSync(process.argv[3], 'utf8'))); process.exit(0); }
+// Offline windows written by net-watch (issue 751): closed ones in net-offline.jsonl, the open one in net-watch.down.
+const NET_STATE = process.env.HS_NET_STATE || path.join(HOME, '.local/state');
+const NET_ERR = /Could not resolve host|Temporary failure in name resolution|Network is unreachable|Name or service not known|Connection timed out|ENOTFOUND|EAI_AGAIN|ENETUNREACH/i;
+const netWindows = (() => {
+  const w = [];
+  try { for (const l of fs.readFileSync(path.join(NET_STATE, 'net-offline.jsonl'), 'utf8').split('\n')) { const j = (() => { try { return JSON.parse(l); } catch { return null; } })(); if (j && Number.isFinite(j.from) && Number.isFinite(j.to)) w.push([j.from, j.to]); } } catch {}
+  try { const f = Number(fs.readFileSync(path.join(NET_STATE, 'net-watch.down'), 'utf8').trim()); if (f > 0) w.push([f, Infinity]); } catch {}
+  return w;
+})();
+const netOffline = t => netWindows.some(([a, b]) => t >= a - 120 && t <= b + 120);
+{
+  const reported = st.netReported || 0;
+  for (const [a, b] of netWindows) {
+    if (b === Infinity || b <= reported || b - a < 600) continue;
+    const hm = e => stamp(new Date(e * 1000));
+    found.push({ fp: `rete-offline-${hm(a).slice(0, 10)}`, title: `Server offline dalle ${hm(a)} alle ${hm(b)}`,
+      what: `Il server non aveva rete dalle ${hm(a)} alle ${hm(b)} (${Math.round((b - a) / 60)} minuti). \`net-watch\` (\`device/edge/debian/net-watch\`) riaccende la Wi-Fi dopo \`HS_NET_DOWN_MIN\` minuti senza rete; i job falliti per mancanza di rete in questo intervallo non aprono issue proprie. Log degli interventi: \`~/.local/state/net-watch.log\`.`, detail: '' });
+  }
+  const last = Math.max(0, ...netWindows.filter(w => w[1] !== Infinity).map(w => w[1]));
+  if (last > reported) st.netReported = last;
+}
+// Test hook (HS_NET_STATE=dir): `--net-offline-test WHEN TEXT` prints whether that failed job would be dropped, then the window events.
+if (process.argv[2] === '--net-offline-test') {
+  console.log(netOffline(Number(process.argv[3])) && NET_ERR.test(process.argv[4] || '') ? 'dropped' : 'kept');
+  for (const f of found) console.log(f.title);
+  process.exit(0);
+}
 let files = [];
 try { files = fs.readdirSync(EVENTS).filter(f => !f.startsWith('.')).sort().slice(0, 50); } catch {}
 for (const f of files) {
@@ -665,6 +692,9 @@ for (const f of files) {
   if (!/^[a-z0-9-]{1,40}$/.test(head.name || '') || !/^\d{1,3}$/.test(head.rc || '')) continue;
   const trusted = s.uid === 0 || s.uid === myUid;
   if (!trusted && !(s.uid === brainUid && brainJobs.has(head.name))) continue;
+  // A job that failed for lack of network inside a known offline window is a symptom, not a fault (issue 751):
+  // the window gets one event of its own below.
+  if (netOffline(Number(head.when) || Math.floor(Date.now() / 1000)) && NET_ERR.test(rest.join('\n---\n'))) continue;
   const when = /^\d+$/.test(head.when || '') ? stamp(new Date(Number(head.when) * 1000)) : stamp();
   found.push({
     fp: `job-${head.name}`,

@@ -4,6 +4,8 @@ PATH=/usr/local/bin:/usr/bin:/bin
 # (device/edge/render-schedule, run by the deploy): every job needs one, right above it.
 #@ [Sistema] Batteria e allarmi | Ogni minuto | Card batteria, mail se il server tace
 * * * * * hs-run edge-watch bin/edge-watch >> .local/state/edge-watch.log 2>&1
+#@ [Sistema] Guardia della rete | Ogni 2 minuti | Se manca la rete per qualche minuto riaccende la Wi-Fi e lo scrive nel log
+*/2 * * * * hs-run net-watch bin/net-watch >> .local/state/net-watch-run.log 2>&1
 #@ [Sistema] Numeri della dashboard | Ogni minuto | CPU, memoria, disco e statistiche AdGuard per la dashboard statica
 * * * * * hs-run dashboard-stats bin/dashboard-stats >> .local/state/dashboard-stats.log 2>&1
 #@ [Sistema] Salvataggio issue | Ogni minuto | Commit delle issue

@@ -616,5 +616,17 @@
     "label": "App nuova in prova: ore prima di spegnerla",
     "hint": "Ore senza uso prima che un'app provata si rispenga.",
     "desc": "Un Progetto nuovo con un'app parte spento. Lo accendi per provarlo e, se per queste ore non lo usi, si rispegne da solo."
+  },
+  "HS_NET_DOWN_MIN": {
+    "type": "int",
+    "min": 2,
+    "max": 60,
+    "default": 5,
+    "unit": "min",
+    "group": "Sistema",
+    "level": "advanced",
+    "label": "Senza rete: minuti prima di riaccendere la Wi-Fi",
+    "hint": "Minuti senza rete prima di riaccendere la Wi-Fi.",
+    "desc": "Se il server non raggiunge internet per questi minuti, spegne e riaccende la Wi-Fi (e al massimo una volta ogni altrettanti minuti). Ogni intervento resta scritto nel log."
   }
 }
