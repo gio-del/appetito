@@ -212,6 +212,8 @@ appetito/private
 !device/edge/tests/mail*
 !device/edge/tests/dashboard*
 !device/edge/tests/restore-backup.sh
+# --- Esclusi con la 746: net-watch riaccende la Wi-Fi del telefono (android-sh), fuori dalla copia
+!device/edge/tests/net-watch.sh
 # --- Esclusi con la 681: test di script fuori dalla copia (token AI dell'owner, firma e Release Android dei Project, app del telefono)
 !device/edge/tests/ai-token.sh
 !device/edge/tests/android-release.sh
