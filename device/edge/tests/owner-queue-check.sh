@@ -21,9 +21,12 @@ mk 103 "3 tentativi falliti" "" "- [ ] (HITL) Come proseguire (why)"
 mk 104 "scegli" "Owner-kind: boh" "- [ ] (HITL) Quale? (why)"
 mk 105 "attesa" "Owner-kind: fisico" ""
 mk 106 "scegli" "" "- [ ] (HITL) Quale? (why)"
+mk 107 "avviso senza versione corretta" "Owner-kind: scelta" "- [ ] (HITL) Accetti il rischio? (nessun aggiornamento sicuro, serve la tua scelta)"
+mk 108 "" "Owner-kind: scelta
+Fingerprint: advisory-debian-cve-x-pkg" "- [ ] (HITL) Accetti il rischio senza versione corretta? (serve la tua scelta)"
 run() { HOME=$t HS_ISSUES_MIRROR=$t/none.json HS_OQ_REPO=$t HS_OQ_CARD=$t/card.json HS_ISSUES_NEW=$t/new "$R/device/edge/debian/owner-queue-check" "$@"; }
 run --dry-run > "$t/dry"
-check "dry changes nothing" "$(grep -c '^Blocked on: user' "$t"/issues/open/10?-x.md | grep -c ':1')" 6
+check "dry changes nothing" "$(grep -c '^Blocked on: user' "$t"/issues/open/10?-x.md | grep -c ':1')" 8
 check "dry no card" "$([ -f "$t/card.json" ] && echo yes || echo no)" no
 run > "$t/out"
 check "valid stays" "$(grep -c '^Blocked on: user' "$t/issues/open/101-x.md")" 1
@@ -34,7 +37,9 @@ check "doubtful untouched" "$(grep -c '^Blocked on: user' "$t/issues/open/105-x.
 check "comment" "$(grep -c 'owner-queue-check' "$t/issues/open/102-x.md")" 1
 check "missing kind goes back" "$(grep -c '^Blocked on: issue 900' "$t/issues/open/106-x.md")" 1
 check "card reported" "$(jq .reported "$t/card.json")" 4
-check "card waiting" "$(jq .waiting "$t/card.json")" 2
+check "advisory without fix stays" "$(grep -c '^Blocked on: user' "$t/issues/open/107-x.md")" 1
+check "advisory by fingerprint stays" "$(grep -c '^Blocked on: user' "$t/issues/open/108-x.md")" 1
+check "card waiting" "$(jq .waiting "$t/card.json")" 4
 check "card watch" "$(jq .watch "$t/card.json")" 1
 # Project issues with needs-owner (mirror): log in title -> blocked + system issue; epic -> same; a real choice stays
 mkdir -p "$t/w" "$t/st"
