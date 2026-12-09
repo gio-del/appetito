@@ -24,8 +24,26 @@ fi
 git -C "$dir" rev-parse --git-dir > /dev/null 2>&1 || die "$dir non e' un repo git (prima scripts/appetito-build $dir)"
 [ -z "$(git -C "$dir" status --porcelain)" ] || die "$dir ha modifiche non committate: non tocco nulla"
 export GIT_TERMINAL_PROMPT=0
+# Rete assente (issue 797): qualche tentativo, poi salto con exit 0 e lo dico; oltre 24 ore e' un guasto.
+netf=$state/net-since
+net_ok() { rm -f "$netf"; }
+net_skip() {
+	now=$(date +%s); since=$(cat "$netf" 2> /dev/null || true)
+	case $since in '' | *[!0-9]*) since=$now; printf '%s\n' "$now" > "$netf" ;; esac
+	[ $((now - since)) -le 86400 ] || die "rete assente da piu' di 24 ore: $1"
+	echo "salto: rete assente, riprovo al prossimo giro ($1)"; exit 0
+}
 # Solo in avanti: il repo e' pubblico, il fetch non ha bisogno del token.
-git -C "$dir" fetch -q origin main || die "non riesco a leggere main del repo pubblico"
+rc=0; err=''
+for w in 0 ${HS_NET_WAITS:-5 15}; do
+	sleep "$w"
+	err=$(git -C "$dir" fetch -q origin main 2>&1) && { rc=0; break; } || rc=$?
+	echo "$err" | grep -qiE 'resolve host|name resolution|could not connect|failed to connect|timed out|network is unreachable' || break
+	rc=net
+done
+[ "$rc" != net ] || net_skip "github.com non raggiungibile"
+[ "$rc" = 0 ] || { echo "$err" >&2; die "non riesco a leggere main del repo pubblico"; }
+net_ok
 # Copia indietro: si porta avanti. Copia avanti (un push rifiutato la notte prima): resta, appetito-publish la manda.
 if ! git -C "$dir" merge-base --is-ancestor FETCH_HEAD HEAD; then
 	git -C "$dir" merge -q --ff-only FETCH_HEAD || die "la copia locale non e' sotto main pubblicato: niente da forzare"
@@ -34,6 +52,7 @@ fi
 sh "$here/scripts/appetito-build" "$dir" ${APPETITO_AUTO_BUILD_ARGS:-} || die "appetito-build rifiutata (motivo sopra)"
 out=$(sh "$here/scripts/appetito-publish" "$dir") || { echo "$out"; die "appetito-publish rifiutata (motivo sopra)"; }
 echo "$out"
+case $out in salto:*) exit 0 ;; esac # rete assente in appetito-publish: lo stato non avanza
 printf '%s\n' "$src" > "$state/last"
 case $out in
 pubblicato*)

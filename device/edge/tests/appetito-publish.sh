@@ -20,7 +20,8 @@ new=$(git -C "$t/pub" rev-parse HEAD)
 printf 'HS_APPETITO_REPO=someone/appetito\nHS_APPETITO_URL=%s\n' "$t/remote.git" > "$t/env"
 printf '# projects\nhome-server | - | - | active | issues | - | -\nother | https://github.com/someone/other.git | - | active | github | - | -\n' > "$t/projects"
 printf 'b.txt\nsub/a.sh\n' > "$t/list"
-export HS_ENV_FILE="$t/env" HS_PROJECTS_FILE="$t/projects" HS_APPETITO_FILES_CMD="cat $t/list" HS_APPETITO_CHECK_CMD=true HS_APPETITO_SELFCHECK_CMD=true HS_SECRETS_CMD=true HS_ATTRIBUTION_CMD=true HS_GIT_TOKEN="$t/none"
+printf '# FAKE\nZorbaFAKE Quuxington\n' > "$t/priv"
+export HS_PRIVATE_VALUES="$t/priv" HS_ENV_FILE="$t/env" HS_PROJECTS_FILE="$t/projects" HS_APPETITO_FILES_CMD="cat $t/list" HS_APPETITO_CHECK_CMD=true HS_APPETITO_SELFCHECK_CMD=true HS_SECRETS_CMD=true HS_ATTRIBUTION_CMD=true HS_GIT_TOKEN="$t/none"
 remote() { git -C "$t/remote.git" rev-parse main; }
 refused() { # NAME PATTERN [ARGS...]: must exit != 0, say PATTERN, and leave the remote alone
 	n=$1; pat=$2; shift 2
@@ -49,6 +50,8 @@ refused "diverged history" "non sta sopra" "$t/div"
 printf 'b.txt\n' > "$t/list"; refused "file outside the list" "non sono l'elenco" "$t/pub"
 printf 'b.txt\nsub/a.sh\nmissing.txt\n' > "$t/list"; refused "file missing from the copy" "non sono l'elenco" "$t/pub"
 printf 'b.txt\nsub/a.sh\n' > "$t/list"
+HS_PRIVATE_VALUES="$t/none" refused "no private list" "elenco dei valori privati" "$t/pub"
+printf '# solo un commento\n\n' > "$t/emptypriv"; HS_PRIVATE_VALUES="$t/emptypriv" refused "empty private list" "elenco dei valori privati" "$t/pub"
 HS_APPETITO_CHECK_CMD=false refused "failing check" "controllo dei file" "$t/pub"
 HS_APPETITO_SELFCHECK_CMD=false refused "failing selfcheck" "non passa i suoi test" "$t/pub"
 HS_SECRETS_CMD=false refused "secrets verdict" "segreti" "$t/pub"

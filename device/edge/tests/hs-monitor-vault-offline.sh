@@ -33,3 +33,34 @@ cat > "$t/want" <<'W'
 []
 W
 if diff -u "$t/want" "$t/out"; then echo "ok: hs-monitor vault offline"; else echo "FAIL: hs-monitor vault offline"; exit 1; fi
+
+# History (issue 798): 35 episodes of 2 h (30 kept), one under 1 h (dropped), then an open one of 30 h
+# whose issue text lists the last episodes.
+runs=""
+i=0
+while [ $i -lt 35 ]; do
+	b=$((NOW + i*100*H))
+	runs="$runs {\"now\": $b, \"api\": \$off}, {\"now\": $((b + 2*H)), \"api\": \$ok},"
+	i=$((i+1))
+done
+b=$((NOW + 40*100*H))
+runs="$runs {\"now\": $b, \"api\": \$off}, {\"now\": $((b + H/2)), \"api\": \$ok},"
+b=$((NOW + 41*100*H))
+jq -n --argjson ok "$(api true "$(iso $NOW)")" --argjson off "$(api false never)" \
+	"{hours: 24, history: true, text: true, runs: [$runs {now: $b, api: \$off}, {now: $((b + 30*H)), api: \$off}]}" > "$t/fake2.json"
+# "never seen" counts from the first run that notices, so each episode starts at its own first run.
+device/edge/debian/hs-monitor --vault-offline-test "$t/fake2.json" > "$t/out2"
+hist=$(sed -n '/^{/p' "$t/out2")
+n=$(echo "$hist" | jq '.["PIXEL00-AAA"].episodes | length')
+first=$(echo "$hist" | jq '.["PIXEL00-AAA"].episodes[0].start')
+dur=$(echo "$hist" | jq '.["PIXEL00-AAA"].episodes[-1].ms')
+open=$(echo "$hist" | jq '.["PIXEL00-AAA"].open')
+[ "$n" = 30 ] || { echo "FAIL: history keeps $n episodes, want 30"; exit 1; }
+[ "$first" = "$((NOW + 5*100*H))" ] || { echo "FAIL: oldest kept episode starts $first"; exit 1; }
+[ "$dur" = "$((2*H))" ] || { echo "FAIL: duration $dur"; exit 1; }
+[ "$open" = "$b" ] || { echo "FAIL: open episode $open, want $b"; exit 1; }
+grep -q '^\*\*Ultimi episodi\*\*' "$t/out2" || { echo "FAIL: issue text has no 'Ultimi episodi'"; exit 1; }
+grep -q 'in corso da 30 h' "$t/out2" || { echo "FAIL: open episode missing in text"; exit 1; }
+grep -q 'Tipico (30 episodi)' "$t/out2" || { echo "FAIL: typical line missing"; exit 1; }
+if grep -q 'PIXEL00\|EDGEEDG' "$t/out2" && grep -v '^{' "$t/out2" | grep -q 'EDGEEDG'; then echo "FAIL: ids in text"; exit 1; fi
+echo "ok: hs-monitor vault offline history"

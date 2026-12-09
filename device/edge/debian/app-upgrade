@@ -97,8 +97,22 @@ if [ -z "$F" ]; then  # not pinned in the repo: update-apps installs and keeps t
 	die "ROLLBACK FAILED: $APP may be down"
 fi
 
+# wait_git_lock: another git process (a hook, the ops session) may hold index.lock for a moment (issue 796).
+# Never removes the lock; returns 1 if it is still there after HS_UPGRADE_LOCK_WAIT seconds (default 60).
+wait_git_lock() {
+	gl=$(git rev-parse --absolute-git-dir)/index.lock; n=${HS_UPGRADE_LOCK_WAIT:-60}
+	while [ -e "$gl" ] && [ "$n" -gt 0 ]; do sleep 1; n=$((n - 1)); done
+	[ ! -e "$gl" ]
+}
+busy_git() { # put the files back as in HEAD (without touching the index: the lock may be held), then retry later
+	for f in "$D/$F" "$D/hs-docs.list"; do git show "HEAD:$f" > "$W/orig" 2>/dev/null && cat "$W/orig" > "$f"; done
+	quit 75 "git occupato da un altro processo (index.lock): pin riportato com'era, non è un errore dell'app, riprovo più tardi"
+}
+
 old=$(git log -1 --format=%h -- "$D/$F")
+wait_git_lock || quit 75 "git occupato da un altro processo (index.lock): non è un errore dell'app, riprovo più tardi"
 edit
+wait_git_lock || busy_git
 git commit -q -m "$APP: $NEW (app-upgrade, issue 115)" -- "$D/$F" $(git diff --name-only -- "$D/hs-docs.list") || die "commit failed"
 sha=$(git rev-parse HEAD)
 log "pin bumped to $NEW in $F ($sha), deploying"

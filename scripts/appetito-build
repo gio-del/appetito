@@ -7,17 +7,19 @@
 # I file dell'elenco sotto appetito/root/ finiscono alla radice della copia (appetito/root/README.md -> README.md,
 # issue 564): --files stampa i percorsi di home-server, --paths quelli pubblicati.
 # Prima del commit esegue scripts/appetito-check (valori personali, segreti, attribuzione): se trova qualcosa esce 1.
-# Esce 0 anche se non c'e' nulla di nuovo (nessun commit). Elenco: appetito/files.
+# Esce 0 anche se non c'e' nulla di nuovo (nessun commit). Elenco: appetito/files. Solo i percorsi di
+# appetito/approved escono (--approved FILE per un altro elenco; issue 800); --files li mostra tutti.
 set -eu
 rev=${HS_APPETITO_REV:-HEAD}  # il pre-commit costruisce da un albero non ancora committato (scripts/appetito-precommit, issue 702)
 repo=$(cd "$(dirname "$0")/.." && pwd); list=''; out=''; msg=''
-envs=''
+envs=''; approved=''
 show=0
 while [ $# -gt 0 ]; do
   case $1 in
     --repo) repo=$2; shift 2 ;;
     --list) list=$2; shift 2 ;;
     --message) msg=$2; shift 2 ;;
+    --approved) approved=$2; shift 2 ;;
     --files) show=1; shift ;;
     --paths) show=2; shift ;;
     --env) envs="$envs --env $2"; shift 2 ;;
@@ -58,6 +60,24 @@ sort -u "$tmp/sel" > "$tmp/files"
 [ -s "$tmp/files" ] || { echo "elenco vuoto: niente da pubblicare" >&2; exit 1; }
 # --files: stampa i file selezionati ed esce (usato da appetito-propose), senza copiare nulla.
 [ "$show" != 1 ] || { cat "$tmp/files"; exit 0; }
+# Percorsi approvati (issue 800): un file dell'elenco il cui percorso pubblicato non e' in appetito/approved
+# (percorsi gia' pubblicati o approvati dall'owner) non esce: lo propone appetito-propose, il resto va avanti.
+# Senza il file (copie di prova) non si filtra; appetito-publish lo esige.
+if [ -z "$approved" ]; then approved=$repo/appetito/approved; fi
+if [ "${approved#"$repo"/}" != "$approved" ] && git -C "$repo" cat-file -e "$rev:${approved#"$repo"/}" 2>/dev/null; then
+  git -C "$repo" show "$rev:${approved#"$repo"/}" > "$tmp/approved"
+elif [ -f "$approved" ]; then cp "$approved" "$tmp/approved"
+else : > "$tmp/approved"; noappr=1; fi
+if [ "${noappr:-0}" = 0 ]; then
+  : > "$tmp/files.ok"
+  while IFS= read -r f; do
+    p=${f#appetito/root/}
+    if grep -qxF -- "$p" "$tmp/approved"; then printf '%s\n' "$f" >> "$tmp/files.ok"
+    else echo "non approvato (resta fuori dalla copia): $p" >&2; fi
+  done < "$tmp/files"
+  cp "$tmp/files.ok" "$tmp/files"
+fi
+[ -s "$tmp/files" ] || { echo "elenco vuoto: niente da pubblicare" >&2; exit 1; }
 # Percorsi pubblicati: appetito/root/X diventa X; due file sullo stesso percorso sono un errore.
 sed 's|^appetito/root/||' "$tmp/files" | sort > "$tmp/paths"
 dup=$(uniq -d "$tmp/paths" | head -3)

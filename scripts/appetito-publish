@@ -12,6 +12,8 @@
 #   4. i file sono esattamente l'elenco (`appetito-build --paths` sul commit HEAD di home-server);
 #   5. `appetito-check` sulla copia dei file (valori personali, segreti, attribuzione);
 #   5b. `appetito-selfcheck`: la copia passa da sola `device/edge/check` (issue 568);
+#   0. l'elenco dei valori privati (HS_PRIVATE_VALUES, default ~/.secrets/hs-private-values) esiste e non e' vuoto
+#      (issue 800); `hs-secrets` lo usa in 5 e 6. L'elenco dei file e' filtrato da appetito/approved (appetito-build).
 #   6. `hs-secrets verdict` sulla storia e `hs-attribution commits` sui commit nuovi.
 # Dopo il push: `ls-remote` deve mostrare il commit, altrimenti esce 1.
 # Il token ~/.secrets/git-github arriva a git solo da uno script GIT_ASKPASS temporaneo (come projects-git):
@@ -50,6 +52,32 @@ case $HS_APPETITO_REPO in
 esac
 url=${HS_APPETITO_URL:-https://github.com/$HS_APPETITO_REPO.git}
 
+# Rete assente (issue 797): qualche tentativo con attesa; se la rete non c'e' si salta con exit 0 e lo si dice,
+# oltre 24 ore e' un guasto. Un errore vero (token, Actions spente) esce 1 con il suo messaggio.
+netstate=${HS_APPETITO_AUTO_STATE:-$HOME/.local/state/appetito-auto}
+netf=$netstate/net-since
+neterr=$(mktemp); trap 'rm -f "$neterr"' EXIT
+netpat='resolve host|name resolution|could not connect|failed to connect|timed out|network is unreachable'
+# netrun CMD...: 0 = ok, 1 = errore vero (stderr in $neterr), 2 = rete assente
+netrun() {
+	for w in 0 ${HS_NET_WAITS:-5 15}; do
+		sleep "$w"
+		"$@" 2> "$neterr" && { rm -f "$netf"; return 0; }
+		grep -qiE "$netpat" "$neterr" || return 1
+	done
+	return 2
+}
+net_skip() {
+	mkdir -p "$netstate"; now=$(date +%s); since=$(cat "$netf" 2> /dev/null || true)
+	case $since in '' | *[!0-9]*) since=$now; printf '%s\n' "$now" > "$netf" ;; esac
+	[ $((now - since)) -le 86400 ] || die "rete assente da piu' di 24 ore: $1"
+	echo "salto: rete assente, riprovo al prossimo giro ($1)"; exit 0
+}
+# netcheck RC MSG: dopo netrun
+netcheck() {
+	case $1 in 0) ;; 2) net_skip "github.com non raggiungibile" ;; *) cat "$neterr" >&2; die "$2" ;; esac
+}
+
 # --ci: sola lettura (issue 570). Stampa "SHA7 green|red|pending|none" e, se rossa, i job falliti.
 # Legge da GitHub Actions l'ultimo run del workflow install.yml su main; il token va a curl solo da stdin.
 if [ "$ci" = 1 ]; then
@@ -58,7 +86,8 @@ if [ "$ci" = 1 ]; then
 	base=${HS_APPETITO_API:-https://api.github.com}
 	get() { printf 'header = "Authorization: Bearer %s"\n' "$(cat "$tok")" |
 		curl -fsSL --max-time 30 -K - -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' "$base$1"; }
-	runs=$(get "/repos/$HS_APPETITO_REPO/actions/workflows/install.yml/runs?branch=main&per_page=1") || die "run non leggibili (token senza lettura di Actions, o Actions spente)"
+	rc=0; runs=$(netrun get "/repos/$HS_APPETITO_REPO/actions/workflows/install.yml/runs?branch=main&per_page=1") || rc=$?
+	netcheck $rc "run non leggibili (token senza lettura di Actions, o Actions spente)"
 	run=$(printf %s "$runs" | jq -c '.workflow_runs[0] // empty')
 	[ -n "$run" ] || { echo "none"; exit 0; }
 	sha=$(printf %s "$run" | jq -r '.head_sha[0:7]')
@@ -83,6 +112,16 @@ if [ "$ci" = 1 ]; then
 	exit 0
 fi
 
+# 0. senza elenco privato non si pubblica (issue 800): meglio fermi che senza controllo dei dati personali
+priv=${HS_PRIVATE_VALUES:-$HOME/.secrets/hs-private-values}
+{ [ -r "$priv" ] && grep -qv -e '^[[:space:]]*$' -e '^#' "$priv"; } ||
+	die "elenco dei valori privati mancante o vuoto ($priv): lo riempie l'AI (nome, mail, telefono, datore, clienti); senza, niente pubblicazione"
+export HS_PRIVATE_VALUES=$priv
+# ... e l'elenco dei percorsi approvati deve esserci (in prova, HS_APPETITO_FILES_CMD sostituisce l'elenco)
+if [ -z "${HS_APPETITO_FILES_CMD:-}" ] && ! git -C "$here" cat-file -e HEAD:appetito/approved 2> /dev/null; then
+	die "appetito/approved manca nel commit HEAD di home-server: senza, nessun percorso nuovo e' approvato"
+fi
+
 # 2. mai un Project
 projects=${HS_PROJECTS_FILE:-/etc/hs-projects}
 if [ -r "$projects" ] && grep -v '^[[:space:]]*#' "$projects" | grep -qiF -- "/$HS_APPETITO_REPO.git"; then
@@ -96,7 +135,7 @@ git -C "$dir" rev-parse --git-dir > /dev/null 2>&1 || die "$dir non e' un repo g
 [ -z "$(git -C "$dir" status --porcelain)" ] || die "$dir ha modifiche non committate"
 [ "$(git -C "$dir" remote get-url origin 2> /dev/null || true)" = "$url" ] || die "origin di $dir non e' $url"
 
-tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+tmp=$(mktemp -d); trap 'rm -rf "$tmp" "$neterr"' EXIT
 export GIT_TERMINAL_PROMPT=0
 token=${HS_GIT_TOKEN:-$HOME/.secrets/git-github}
 case $url in
@@ -109,7 +148,8 @@ https://github.com/*)
 esac
 
 # 3. solo in avanti
-git -C "$dir" fetch -q origin main || die "non riesco a leggere main di $HS_APPETITO_REPO"
+rc=0; netrun git -C "$dir" fetch -q origin main || rc=$?
+netcheck $rc "non riesco a leggere main di $HS_APPETITO_REPO"
 base=$(git -C "$dir" rev-parse FETCH_HEAD)
 head=$(git -C "$dir" rev-parse HEAD)
 git -C "$dir" merge-base --is-ancestor "$base" "$head" || die "il commit locale non sta sopra main pubblicato ($(echo "$base" | cut -c1-7)): niente push forzato, rifare la copia da un clone aggiornato"

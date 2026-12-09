@@ -182,3 +182,21 @@ head -2 "$t/nmon" | diff -u "$t/nwant" - ||
 	{ echo "FAIL: hs-monitor Node.js advisory (issue, no wait for update-apps)"; exit 1; }
 grep -q 'nodejs.org/dist/index.json' "$t/nmon" || { echo "FAIL: Node.js advisory names the wrong source"; exit 1; }
 echo "ok: Node.js security releases"
+
+# apt fixes that apt does not offer (issue 766): parse adds fixedAvailable from the "PKG FIXED" map; hs-monitor treats
+# fixedAvailable=false as no fix (accepted package: no issue; else one issue per package with every id).
+echo '[{"eco":"Debian:13","name":"openssh-server","src":"openssh","version":"1:10.0p1-7"}]' > "$t/ainv"
+echo '{"results":[{"vulns":[{"id":"DEBIAN-CVE-2026-1001"}]}]}' > "$t/aosv"
+echo '{"DEBIAN-CVE-2026-1001":{"database_specific":{"severity":"HIGH"},"affected":[{"ranges":[{"events":[{"introduced":"0"},{"fixed":"1:10.6p1-1"}]}]}]}}' > "$t/avul"
+echo '{"openssh-server 1:10.6p1-1":false}' > "$t/amap"
+[ "$(device/edge/debian/hs-advisories --parse "$t/ainv" "$t/aosv" "$t/avul" "$t/eol0" /dev/null /dev/null "$t/amap" | jq -c '.advisories[0].fixedAvailable')" = false ] ||
+	{ echo "FAIL: fixedAvailable not set"; exit 1; }
+[ "$(device/edge/debian/hs-advisories --parse "$t/ainv" "$t/aosv" "$t/avul" "$t/eol0" | jq -c '.advisories[0] | has("fixedAvailable")')" = false ] ||
+	{ echo "FAIL: fixedAvailable without map"; exit 1; }
+mk() { jq -nc --arg s "$1" --argjson fa "$2" '{advisories: [range(106552; 106561) | {id: "DEBIAN-CVE-2026-\(.)", pkg: "openssh-server", version: "1:10.0p1-7", severity: $s, fixed: "1:10.6p1-1", fixedAvailable: $fa}], eol: []}'; }
+mk UNKNOWN false > "$t/s1"; mk HIGH false > "$t/s2"; mk HIGH true > "$t/s3"
+[ "$(device/edge/debian/hs-monitor --advisories-test "$t/s1" 2000000000000 | head -1)" = '[]' ] || { echo "FAIL: accepted apt advisories opened issues"; exit 1; }
+device/edge/debian/hs-monitor --advisories-test "$t/s2" 2000000000000 > "$t/m2"
+[ "$(head -1 "$t/m2" | jq length)" = 1 ] && grep -q '9 avvisi di sicurezza' "$t/m2" && grep -q 'CVE-2026-106552.*CVE-2026-106560' "$t/m2" || { echo "FAIL: apt advisories not grouped"; exit 1; }
+[ "$(device/edge/debian/hs-monitor --advisories-test "$t/s3" 2000000000000 | head -1 | jq length)" = 9 ] || { echo "FAIL: available fix not a normal issue"; exit 1; }
+echo "ok: apt fixes not offered by apt"

@@ -42,3 +42,14 @@ n=$(git -C "$t/out" rev-list --count HEAD)
 sh "$B" "$t/out" --repo "$t/src" --env "$t/vals" 2>/dev/null && fail "build published a personal value"
 [ "$(git -C "$t/out" rev-list --count HEAD)" = "$n" ] || fail "blocked build still committed"
 echo "ok: appetito-build check hook"
+# approved paths (issue 800): a new file inside a listed folder stays out until it is in appetito/approved
+mkdir -p "$t/s2/pub" "$t/s2/appetito"; git -C "$t/s2" init -q -b main
+echo a > "$t/s2/pub/a.txt"; echo n > "$t/s2/pub/new.txt"; printf 'pub/\n' > "$t/s2/appetito/files"; printf 'pub/a.txt\n' > "$t/s2/appetito/approved"
+git -C "$t/s2" add -A; git -C "$t/s2" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null commit -q -m one
+sh "$B" --paths --repo "$t/s2" 2> "$t/err" > "$t/paths"
+[ "$(cat "$t/paths")" = pub/a.txt ] || fail "unapproved file in the paths: $(cat "$t/paths")"
+grep -q 'non approvato.*pub/new.txt' "$t/err" || fail "unapproved file not said: $(cat "$t/err")"
+[ "$(sh "$B" --files --repo "$t/s2" 2> /dev/null | wc -l)" = 2 ] || fail "--files must list every listed file"
+sh "$B" "$t/out3" --repo "$t/s2" > /dev/null 2>&1 || fail "build with an unapproved file failed"
+[ -f "$t/out3/pub/a.txt" ] && [ ! -e "$t/out3/pub/new.txt" ] || fail "unapproved file copied"
+echo "ok: appetito-build approved"

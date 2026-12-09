@@ -36,3 +36,13 @@ printf '# z\n\nAppetito: new/n3.txt\n' > "$t/src/issues/open/902-c.md"
 printf '# x\n\nSource: system\nAppetito: q1\n' > "$t/src/issues/proposed/903-d.md"
 : > "$t/posted.jsonl"; run --pending-max 1 > "$t/o4"; [ ! -s "$t/posted.jsonl" ] || fail "pending cap ignored"
 echo ok
+# a file inside a listed folder but not in appetito/approved is proposed too (issue 800), a listed approved one is not
+mkdir -p "$t/src/in"; echo a > "$t/src/in/ok.txt"; echo b > "$t/src/in/new.txt"
+printf 'pub/\nin/\n' > "$t/src/appetito/files"; printf 'pub/a.txt\nin/ok.txt\n' > "$t/src/appetito/approved"
+rm -f "$t/src/issues/proposed"/* "$t/src/issues/done"/* "$t/src/issues/open"/*
+g add -A; g commit -q -m two
+: > "$t/posted.jsonl"; run --max 20 --pending-max 20 > "$t/o5" || fail "run 5: $(cat "$t/o5")"
+grep -q 'in/new.txt' "$t/posted.jsonl" || fail "unapproved listed file not proposed"
+grep -q 'in/ok.txt\|pub/a.txt' "$t/posted.jsonl" && fail "approved file proposed"
+grep -q 'appetito/approved' "$t/posted.jsonl" || fail "proposal does not say appetito/approved"
+echo "ok: appetito-propose approved"

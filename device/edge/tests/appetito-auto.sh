@@ -13,7 +13,9 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_AUTHOR_NAME=T
 mkdir -p "$t/hs/scripts" "$t/hs/appetito"
 cp "$root/scripts/appetito-auto" "$root/scripts/appetito-build" "$root/scripts/appetito-publish" "$t/hs/scripts/"
 printf "#!/bin/sh\nexit 0\n" > "$t/hs/scripts/appetito-check"  # the real check has its own test
-printf 'x.txt\n' > "$t/hs/appetito/files"; echo one > "$t/hs/x.txt"
+printf 'x.txt\n' > "$t/hs/appetito/files"; printf 'x.txt\n' > "$t/hs/appetito/approved"
+printf 'FAKE private value\n' > "$t/priv"; export HS_PRIVATE_VALUES="$t/priv"
+echo one > "$t/hs/x.txt"
 git -C "$t/hs" init -q -b main; git -C "$t/hs" add -A; git -C "$t/hs" commit -q -m "src one"
 git init -q --bare -b main "$t/remote.git"
 git clone -q "$t/remote.git" "$t/pub" 2> /dev/null

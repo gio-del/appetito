@@ -34,4 +34,15 @@ rm "$t/repo/device/edge/debian/other"
 [ "$(run sumisura v0.5.0)" = 2 ] && [ "$(run bw-cli 'v1;rm')" = 2 ] || fail "usage"
 # 6. homepage is gone (issue 109): not a supported app any more.
 [ "$(run homepage v9.8.7)" = 2 ] || fail "homepage still accepted"
+# 7. git busy (issue 796): a lock that goes away is waited for; one that stays gives 75, pin untouched, lock untouched.
+export HS_UPGRADE_LOCK_WAIT=10
+touch "$t/repo/.git/index.lock"; ( sleep 2; rm -f "$t/repo/.git/index.lock" ) &
+[ "$(run bw-cli 2027.4.0)" = 0 ] && [ "$(pin)" = 2027.4.0 ] || fail "lock that goes away"
+wait
+HS_UPGRADE_LOCK_WAIT=2; export HS_UPGRADE_LOCK_WAIT
+touch "$t/repo/.git/index.lock"
+[ "$(run bw-cli 2027.5.0)" = 75 ] && [ "$(pin)" = 2027.4.0 ] && [ -e "$t/repo/.git/index.lock" ] || fail "lock that stays"
+grep -q "git occupato" "$t/log" || fail "lock message"
+rm -f "$t/repo/.git/index.lock"
+[ -z "$(git -C "$t/repo" status --porcelain)" ] || fail "tree not clean after the lock"
 echo "ok: app-upgrade"

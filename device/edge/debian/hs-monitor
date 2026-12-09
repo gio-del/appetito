@@ -104,7 +104,34 @@ if (process.argv[2] === '--vault-sync-test') {
 // per device: notes written there don't reach brain. Syncthing metadata only.
 const HOUR_MS = 3600e3;
 const offlineHours = () => Number((sh('/usr/local/bin/hs-setting', ['HS_VAULT_OFFLINE_HOURS']) || '').trim()) || 24;
-function vaultOffline(get, state, now, hours = offlineHours()) {
+// History (issue 798): per remote device, the offline episodes lasting at least OFFLINE_MIN_MS
+// (start, end, duration; `open` while still offline), last OFFLINE_KEEP kept, in
+// /var/lib/edge-status/vault-offline-history.json. Syncthing metadata only; observation, no thresholds.
+const OFFLINE_HIST = process.env.HS_VAULT_OFFLINE_HIST || '/var/lib/edge-status/vault-offline-history.json';
+const OFFLINE_KEEP = 30, OFFLINE_MIN_MS = HOUR_MS;
+function offlineHistory(hist, dev, name, connected, since, now) {
+  const h = hist[dev] = hist[dev] || { name, open: null, episodes: [] };
+  h.name = name;
+  if (!connected) { if (h.open == null) h.open = since; return; }
+  if (h.open != null) {
+    if (now - h.open >= OFFLINE_MIN_MS) h.episodes.push({ start: h.open, end: now, ms: now - h.open });
+    h.open = null;
+    h.episodes = h.episodes.slice(-OFFLINE_KEEP);
+  }
+}
+function offlineSummary(h, now) {
+  if (!h) return '';
+  const day = ms => new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
+  const dur = ms => { const x = Math.round(ms / HOUR_MS); return x < 48 ? `${x} h` : `${Math.round(x / 24)} giorni`; };
+  const eps = h.episodes.slice(-5).map(e => `${day(e.start)} UTC, ${dur(e.ms)}`);
+  if (h.open != null) eps.push(`${day(h.open)} UTC, in corso da ${dur(now - h.open)}`);
+  if (!eps.length) return '';
+  const med = a => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)];
+  const all = h.episodes;
+  const typ = all.length >= 2 ? `\n\nTipico (${all.length} episodi): inizio verso le ${String(med(all.map(e => new Date(e.start).getUTCHours()))).padStart(2, '0')}:00 UTC, durata circa ${dur(med(all.map(e => e.ms)))}.` : '';
+  return `\n\n**Ultimi episodi** (offline da almeno 1 ora):\n${eps.map(e => `- ${e}`).join('\n')}${typ}`;
+}
+function vaultOffline(get, state, now, hours = offlineHours(), hist = {}) {
   const out = [];
   const me = (get('system/status') || {}).myID;
   const folder = get('config/folders/vault');
@@ -115,25 +142,31 @@ function vaultOffline(get, state, now, hours = offlineHours()) {
   const prev = state.vaultOffline || {};
   state.vaultOffline = {};
   for (const { deviceID: dev } of folder.devices || []) {
-    if (dev === me || (conns[dev] || {}).connected) continue;
+    if (dev === me) continue;
+    const name = String(names[dev] || dev.slice(0, 7)).replace(/[^\w .-]/g, '').slice(0, 40);
+    if ((conns[dev] || {}).connected) { offlineHistory(hist, dev, name, true, 0, now); continue; }
     const seen = Date.parse((stats[dev] || {}).lastSeen) || 0; // 1970 = never
     const since = seen > 0 ? seen : (prev[dev] ?? now);
     state.vaultOffline[dev] = since;
+    offlineHistory(hist, dev, name, false, since, now);
     if (now - since < hours * HOUR_MS) continue;
-    const name = String(names[dev] || dev.slice(0, 7)).replace(/[^\w .-]/g, '').slice(0, 40);
     const h = Math.floor((now - since) / HOUR_MS);
     const when = seen > 0 ? `non si collega a Syncthing da ${h < 48 ? `${h} ore` : `${Math.floor(h / 24)} giorni`} (\`stats/device\` lastSeen ${new Date(seen).toISOString().slice(0, 16).replace('T', ' ')} UTC)` : `non risulta mai collegato a Syncthing (osservato da ${h} ore)`;
     out.push({
       fp: `vault-offline-${dev.slice(0, 7).toLowerCase()}`, title: `Il dispositivo «${name}» non si collega a Syncthing`, detail: '',
-      what: `Syncthing (cartella \`vault\`): il dispositivo «${name}» ${when}; soglia ${hours} ore (impostazione \`HS_VAULT_OFFLINE_HOURS\`). Finché non si ricollega, le note scritte lì non arrivano a brain (che smista l'Inbox dell'Edge) e quelle dell'Edge non arrivano lì.\n\n**Cosa fare**: il server non raggiunge il telefono/PC, è un passo dell'owner. Se è un telefono: aprire Syncthing-Fork, controllare che sia avviato e che il dispositivo \`edge\` risulti connesso; in Impostazioni › App › Syncthing-Fork › Batteria scegliere «Senza restrizioni»; in Syncthing-Fork › Condizioni di esecuzione togliere i limiti «solo Wi-Fi» / «solo in carica». Se è il PC: accenderlo e controllare che Syncthing giri. Leggi solo i metadati Syncthing; non toccare i file del vault. L'issue si chiude da sola quando il dispositivo torna connesso.`,
+      what: `Syncthing (cartella \`vault\`): il dispositivo «${name}» ${when}; soglia ${hours} ore (impostazione \`HS_VAULT_OFFLINE_HOURS\`). Finché non si ricollega, le note scritte lì non arrivano a brain (che smista l'Inbox dell'Edge) e quelle dell'Edge non arrivano lì.\n\n**Cosa fare**: il server non raggiunge il telefono/PC, è un passo dell'owner. Se è un telefono: aprire Syncthing-Fork, controllare che sia avviato e che il dispositivo \`edge\` risulti connesso; in Impostazioni › App › Syncthing-Fork › Batteria scegliere «Senza restrizioni»; in Syncthing-Fork › Condizioni di esecuzione togliere i limiti «solo Wi-Fi» / «solo in carica». Se è il PC: accenderlo e controllare che Syncthing giri. Leggi solo i metadati Syncthing; non toccare i file del vault. L'issue si chiude da sola quando il dispositivo torna connesso.${offlineSummary(hist[dev], now)}`,
     });
   }
   return out;
 }
 // Test like --vault-sync-test: hs-monitor --vault-offline-test FILE, FILE = { "hours": N, "runs": [...] }.
+// After the runs it prints the history, and the issue text of the last finding if "text": true.
 if (process.argv[2] === '--vault-offline-test') {
-  const t = JSON.parse(fs.readFileSync(process.argv[3], 'utf8')), state = {};
-  for (const r of t.runs) console.log(JSON.stringify(vaultOffline(p => r.api[p], state, r.now, t.hours).map(f => ({ fp: f.fp, title: f.title }))));
+  const t = JSON.parse(fs.readFileSync(process.argv[3], 'utf8')), state = {}, hist = {};
+  let last = [];
+  for (const r of t.runs) { last = vaultOffline(p => r.api[p], state, r.now, t.hours, hist); console.log(JSON.stringify(last.map(f => ({ fp: f.fp, title: f.title })))); }
+  if (t.history) console.log(JSON.stringify(hist));
+  if (t.text && last[0]) console.log(last[0].what);
   process.exit(0);
 }
 
@@ -433,7 +466,7 @@ const ADV_VIA = {
 // advisory a normal issue again. The morning mail (mail-digest) already lists every advisory, so the owner still sees them.
 const ADV_ACCEPT = { caddy: 'MODERATE', 'openssh-server': 'MODERATE' };
 function advisories(adv, now, known = () => false) {
-  const out = [], urgent = new Set(), deps = new Map();
+  const out = [], urgent = new Set(), deps = new Map(), aptNoFix = new Map();
   const list = adv && Array.isArray(adv.advisories) ? adv.advisories : [];
   for (const a of list) {
     if (!/^[A-Za-z0-9-]{1,40}$/.test(a.id || '') || !/^[A-Za-z0-9@/._+-]{1,100}$/.test(a.pkg || '')
@@ -448,11 +481,21 @@ function advisories(adv, now, known = () => false) {
       deps.set(k, g);
       continue;
     }
-    if (!a.fixed && Object.hasOwn(ADV_ACCEPT, a.pkg) && SEV_RANK[sev] <= SEV_RANK[ADV_ACCEPT[a.pkg]]) continue;
+    // issue 766: an apt fix that apt does not offer (only in a newer release) is the same as no fix
+    const noFix = !a.fixed || a.fixedAvailable === false;
+    if (noFix && Object.hasOwn(ADV_ACCEPT, a.pkg) && SEV_RANK[sev] <= SEV_RANK[ADV_ACCEPT[a.pkg]]) continue;
     const app = ADV_APP[a.pkg], high = sev === 'HIGH' || sev === 'CRITICAL';
     // apt package rated LOW by Debian (unimportant is already left out; "Minor issue": no DSA, the fix comes with a
     // point release through plain apt): no issue of its own (issue 138), it would only be a risk decision per CVE.
     if (!app && !ADV_OTHER[a.pkg] && sev === 'LOW') continue;
+    if (a.fixed && a.fixedAvailable === false) { // one issue per package and version, with all the ids
+      const k = `${a.pkg} ${a.version}`, g = aptNoFix.get(k) ?? { pkg: a.pkg, version: a.version, ids: [], sev: 'UNKNOWN', fixed: '' };
+      if (!g.ids.includes(a.id)) g.ids.push(a.id);
+      if (SEV_RANK[sev] > SEV_RANK[g.sev]) g.sev = sev;
+      if (!g.fixed || a.fixed.localeCompare(g.fixed, 'en', { numeric: true }) > 0) g.fixed = a.fixed;
+      aptNoFix.set(k, g);
+      continue;
+    }
     // Node.js: nodejs.org flags the release as a security one but gives no severity (issue 138): it skips the wait too.
     if (app && a.fixed && (high || a.pkg === 'node')) urgent.add(app);
     const head = `Avviso di sicurezza **${a.id}** su \`${a.pkg}\` ${a.version} (installata). Gravità: ${sev}${sev === 'UNKNOWN' ? ' (la fonte non la dà)' : ''}. Versione corretta: ${a.fixed || 'nessuna, per ora'}. Rilevato da \`hs-advisories\` (\`${ADVISORIES}\`, solo campi fissi da ${a.pkg === 'node' ? 'nodejs.org/dist/index.json, release segnata «security»' : 'OSV.dev'}: niente testo scaricato).`;
@@ -479,6 +522,12 @@ function advisories(adv, now, known = () => false) {
       : `**Cosa fare**: nessuna versione corretta di \`${g.pkg}\` per ora, quindi non c'è niente da decidere: la issue aspetta (\`Not before:\`, ricontrollo ogni ${NOFIX_WAIT_DAYS} giorni). Il dettaglio è su osv.dev cercando gli id sopra; se esce una correzione, aggiorna per la strada normale e chiudi, altrimenti sposta \`Not before:\` avanti di ${NOFIX_WAIT_DAYS} giorni. Solo se la gravità è alta e la correzione manca da più di ${NOFIX_ESCALATE_DAYS} giorni aggiungi un passo \`- [ ] (HITL) … (perché)\` per la scelta del proprietario.`;
     out.push({ fp, once: true, labels: 'security', blocked: g.fixed ? v.blocked : '', wait: g.fixed ? 0 : NOFIX_WAIT_DAYS,
       title: `Avvisi di sicurezza su ${g.pkg} ${g.version} (${v.name})`.slice(0, 120), detail: '', what: `${head}\n\n${what}` });
+  }
+  for (const g of [...aptNoFix.values()].sort((a, b) => SEV_RANK[b.sev] - SEV_RANK[a.sev] || b.ids.length - a.ids.length)) {
+    const n = g.ids.length, head = `${n === 1 ? 'Avviso di sicurezza' : `${n} avvisi di sicurezza`} (${g.ids.map(i => `**${i}**`).join(', ')}) su \`${g.pkg}\` ${g.version} (installata). Gravità${n === 1 ? '' : ' più alta'}: ${g.sev}${g.sev === 'UNKNOWN' ? ' (la fonte non la dà)' : ''}. Versione corretta: ${g.fixed}, ma apt non la offre (esiste solo in una release più nuova di trixie). Rilevato da \`hs-advisories\` (\`${ADVISORIES}\`, solo campi fissi da OSV.dev: niente testo scaricato).`;
+    out.push({ fp: `advisory-apt-${fpPart(g.pkg)}-${fpPart(g.version)}`, once: true, labels: 'security', blocked: '', wait: NOFIX_WAIT_DAYS,
+      title: `Avvisi di sicurezza su ${g.pkg} ${g.version} (correzione non in trixie)`.slice(0, 120),
+      detail: '', what: `${head}\n\n**Cosa fare**: la correzione non è installabile da trixie, quindi non c'è niente da decidere: la issue aspetta (\`Not before:\`, ricontrollo ogni ${NOFIX_WAIT_DAYS} giorni). Ad ogni giro controlla \`apt-cache policy ${g.pkg}\`: se il candidato è almeno ${g.fixed}, l'avviso torna normale: aggiorna solo quel pacchetto (\`apt-get install --only-upgrade ${g.pkg}\`), riavvia il servizio, verifica e chiudi. Altrimenti sposta \`Not before:\` avanti di ${NOFIX_WAIT_DAYS} giorni. Solo se la gravità è alta e la correzione manca da più di ${NOFIX_ESCALATE_DAYS} giorni aggiungi un passo \`- [ ] (HITL) … (perché)\` per la scelta del proprietario.` });
   }
   for (const e of adv && Array.isArray(adv.eol) ? adv.eol : []) {
     if (!/^[a-z0-9._-]{1,40}$/.test(e.product || '') || !/^[A-Za-z0-9._-]{1,20}$/.test(String(e.cycle ?? ''))) continue;
@@ -761,7 +810,11 @@ if (enabled.includes('syncthing')) {
   const get = p => { try { return JSON.parse(sh('curl', ['-sf', '-m', '10', '-H', `X-API-Key: ${key}`, `http://127.0.0.1:8384/rest/${p}`])); } catch { return null; } };
   if (key) found.push(...vaultSync(get, st, Date.now()));
   if (key) found.push(...backupOffsite(get, st, Date.now()));
-  if (key) found.push(...vaultOffline(get, st, Date.now()));
+  if (key) {
+    const hist = readJson(OFFLINE_HIST, {});
+    found.push(...vaultOffline(get, st, Date.now(), offlineHours(), hist));
+    try { writeAtomic(OFFLINE_HIST, JSON.stringify(hist) + '\n'); } catch {}
+  }
 }
 found.push(...nightlyCheck(readJson(CHECK_STATE, null), st));
 found.push(...deployDriftProbe());
