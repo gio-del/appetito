@@ -20,6 +20,12 @@ mk 017-mon-high - todo high "monitor, lint"
 got=$(HS_QUEUE_PROJECTS_JSON=$t/none.json node "$J" --queue "$t/home-server" | tr '\n' ' ')
 [ "$got" = "017-mon-high.md 013-monitor.md 012-urgent.md 011-none.md 010-low.md " ] || fail "order: $got"
 
+# Risk-accepted (issue 812): a monitor advisory in backlog with the date still ahead is not picked; after it, or in todo, it is.
+mk 030-risk - backlog "" "monitor"; sed -i "s/^Status: backlog$/Status: backlog\nRisk-accepted: 2026-12-20/" "$O/030-risk.md"
+[ "$(HS_QUEUE_NOW=2026-12-09 node "$J" --queue "$t/home-server" | grep -c '^030')" = 0 ] || fail "risk accepted: picked"
+[ "$(HS_QUEUE_NOW=2026-12-21 node "$J" --queue "$t/home-server" | grep -c '^030')" = 1 ] || fail "risk expired: not picked"
+rm "$O/030-risk.md"
+
 # Not before: (issue 145): skipped while the local date is earlier, picked from that day; an invalid date
 # holds nothing back and is reported by the lint.
 nb() { mk "$1" - todo "" ""; sed -i "s/^Status: todo$/Status: todo\nNot before: $2/" "$O/$1.md"; }

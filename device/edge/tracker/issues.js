@@ -486,6 +486,10 @@ function pickable(state, p, nowMs = Date.now()) {
   if (state !== 'open' || !/^-/.test((getField(p, 'Blocked on') || '-').trim())) return false;
   if (waitingUntil(p, nowMs)) return false;
   const labels = labelsOf(p);
+  // issue 812: an advisory with an accepted risk (`Risk-accepted:` still in the future) and Status backlog is not work:
+  // hs-monitor sets it back to todo when the date passes; until then each round only re-checked the same missing fix.
+  const ra = (getField(p, 'Risk-accepted') || '').trim();
+  if (/^\d{4}-\d\d-\d\d$/.test(ra) && localDate(nowMs) <= ra && (getField(p, 'Status') || '').trim().toLowerCase() === 'backlog') return false;
   return !labels.includes('epic') && (labels.includes('monitor') || ['todo', 'in-progress'].includes((getField(p, 'Status') || '').trim().toLowerCase()));
 }
 // Best first: monitor issues, then the rest; within each by Priority (urgent, high, medium, none, low); then file name.
