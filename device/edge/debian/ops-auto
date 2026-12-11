@@ -785,6 +785,12 @@ fi
 # (not "repo in uso"); a closed or handed-over one puts it in a stash so the queue goes on.
 # Local issues: leftovers stay in the worktree $LWT, the next round on the issue continues from there (issue 636).
 out_card="$out${bl:+, $bl}"
+# Independent check of a local issue this run closed (issue 828): a fresh read-only session compares criteria and
+# commits; a missing criterion reopens it for the next round. Not under pause, quota or the 5-hour limit; never fails the round.
+if [ "$out" = chiusa ] && ! isproj "$pick" && [ -x "$HOME/bin/ops-auto-verify" ] && ! paused && ! overquota && ! limited; then
+	vv=$("$HOME/bin/ops-auto-verify" "$id" 2>/dev/null | tail -1) || vv=""
+	[ -z "$vv" ] || out_card="$out_card, controllo: $vv"
+fi
 done_list="${done_list:+$done_list, }$lbl: $out_card"
 rm -f "$ST/current" "$ST/current.json"
 ran "lavorato $done_list${gave:+; $gave}"

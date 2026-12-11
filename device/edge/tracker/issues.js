@@ -343,6 +343,7 @@ function duplicatePairs(all, min = SIMILAR_MIN) {
 // ---------- shape rules (issue 034, issues/README.md "Shape rules") ----------
 
 const UNTICKED_LINE_RE = /^\s*[-*] \[ \]/;
+const CLOSED_UNTICKED_FROM = '2026-12-10'; // issue 829: older done/ issues are history, never reported
 const STATUSES = ['backlog', 'todo', 'in-progress'];
 const EPIC_GRACE_MS = 3600e3; // a freshly written epic gets an hour to receive its children
 
@@ -386,6 +387,20 @@ function lint(repo, nowMs = Date.now()) {
       if (!/^\d{3,}$/.test(par) || !ids.has(par)) add(i, 'parent-bad', `Issue ${i.id}: Parent ${par} non esiste`, true);
       else if (par === i.id || parentOf.get(par)) add(i, 'parent-bad', `Issue ${i.id}: Parent ${par} è a sua volta una sotto-issue (un solo livello)`);
     }
+  }
+  // Closed with steps left unticked (issue 829): only issues closed from CLOSED_UNTICKED_FROM on (no mass
+  // report on the history); struck-through steps, «spostato nella NNN» lines, epics and duplicates are exempt.
+  for (const i of all.filter(x => x.state === 'done')) {
+    const closed = (getField(i.p, 'Closed') || '').trim();
+    if (!validDay(closed) || closed < CLOSED_UNTICKED_FROM) continue;
+    const labels = (getField(i.p, 'Labels') || '').split(',').map(s => s.trim().toLowerCase());
+    if (labels.includes('epic') || getField(i.p, 'Duplicate of') !== undefined) continue;
+    let fence = false;
+    const left = i.p.desc.split('\n').filter(l => {
+      if (/^\s*```/.test(l)) fence = !fence;
+      return !fence && UNTICKED_LINE_RE.test(l) && !/~~|spostat[oi]\b.*\b\d{3,}/i.test(l);
+    });
+    if (left.length) add(i, 'closed-unticked', `Issue ${i.id} chiusa con ${left.length} passo/i non spuntato/i: «${left[0].replace(UNTICKED_LINE_RE, '').trim().slice(0, 80)}» (fallo e spuntalo, spostalo in una nuova issue, o riapri la issue)`);
   }
   // Two files with the same number (issue 087): relations and links become ambiguous.
   const byId = new Map();

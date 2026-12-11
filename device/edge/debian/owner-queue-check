@@ -36,6 +36,10 @@ $steps"
 	elif [ "${HS_OQ_REQUIRE_KIND:-1}" = 1 ]; then why="manca Owner-kind"; fi
 	# an advisory with no fixed version (hs-advisories) is the owner's choice (accept the risk): never the system's
 	# (the reason may be empty or reworded: the advisory's Fingerprint header is the reliable mark, issue 786)
+	# an explicit Owner-kind scelta|gusto|pagamento|fisico with an unticked (HITL) step is a real choice: a word like
+	# «versioni» in the question must not hand it back (issue 830): only the reason is judged
+	kindchoice=0; case $kind in scelta|gusto|pagamento|fisico) [ -z "$steps" ] || kindchoice=1 ;; esac
+	[ "$kindchoice" = 0 ] || text=$reason
 	if [ -z "$why" ] && ! printf '%s' "$reason" | grep -qi 'avviso senza versione corretta' && ! printf '%s\n' "$head" | grep -q '^Fingerprint: advisory-'; then
 		if printf '%s' "$text" | grep -qiE 'tentativi|non è riuscit|si ripete|senza versione corretta'; then why="il testo parla di tentativi o di un guasto che si ripete"
 		elif printf '%s' "$text" | grep -qiE '\b(log|checksum|sha256|digest|ci rossa|versione corretta|versioni)\b'; then why="chiede un dato che il server legge da solo (log, CI, checksum, versione)"; fi

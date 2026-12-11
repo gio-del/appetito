@@ -24,12 +24,14 @@ mk 106 "scegli" "" "- [ ] (HITL) Quale? (why)"
 mk 107 "avviso senza versione corretta" "Owner-kind: scelta" "- [ ] (HITL) Accetti il rischio? (nessun aggiornamento sicuro, serve la tua scelta)"
 mk 108 "" "Owner-kind: scelta
 Fingerprint: advisory-debian-cve-x-pkg" "- [ ] (HITL) Accetti il rischio senza versione corretta? (serve la tua scelta)"
+mk 109 "" "Owner-kind: scelta" "- [ ] (HITL) Mergio solo le versioni patch? (scelta)"
 run() { HOME=$t HS_ISSUES_MIRROR=$t/none.json HS_OQ_REPO=$t HS_OQ_CARD=$t/card.json HS_ISSUES_NEW=$t/new "$R/device/edge/debian/owner-queue-check" "$@"; }
 run --dry-run > "$t/dry"
-check "dry changes nothing" "$(grep -c '^Blocked on: user' "$t"/issues/open/10?-x.md | grep -c ':1')" 8
+check "dry changes nothing" "$(grep -c '^Blocked on: user' "$t"/issues/open/10?-x.md | grep -c ':1')" 9
 check "dry no card" "$([ -f "$t/card.json" ] && echo yes || echo no)" no
 run > "$t/out"
 check "valid stays" "$(grep -c '^Blocked on: user' "$t/issues/open/101-x.md")" 1
+check "choice word in step stays" "$(grep -c '^Blocked on: user' "$t/issues/open/109-x.md")" 1
 check "log goes back" "$(grep -c '^Blocked on: issue 900' "$t/issues/open/102-x.md")" 1
 check "tentativi goes back" "$(grep -c '^Blocked on: issue 900' "$t/issues/open/103-x.md")" 1
 check "bad kind goes back" "$(grep -c '^Blocked on: issue 900' "$t/issues/open/104-x.md")" 1
@@ -39,7 +41,7 @@ check "missing kind goes back" "$(grep -c '^Blocked on: issue 900' "$t/issues/op
 check "card reported" "$(jq .reported "$t/card.json")" 4
 check "advisory without fix stays" "$(grep -c '^Blocked on: user' "$t/issues/open/107-x.md")" 1
 check "advisory by fingerprint stays" "$(grep -c '^Blocked on: user' "$t/issues/open/108-x.md")" 1
-check "card waiting" "$(jq .waiting "$t/card.json")" 4
+check "card waiting" "$(jq .waiting "$t/card.json")" 5
 check "card watch" "$(jq .watch "$t/card.json")" 1
 # Project issues with needs-owner (mirror): log in title -> blocked + system issue; epic -> same; a real choice stays
 mkdir -p "$t/w" "$t/st"
