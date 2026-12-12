@@ -25,6 +25,21 @@ parse() {
 	# Debian urgency (a trailing * marks a guess) -> the same scale; "not yet assigned" with no DSA because Debian calls it
 	# a "Minor issue" is LOW; "unimportant" (Debian: no security impact on Debian) is left out and only counted.
 	def urg: if type == "string" then (rtrimstr("*") | rtrimstr("*") | {unimportant: "LOW", low: "LOW", medium: "MODERATE", high: "HIGH"}[.] // "UNKNOWN") else "UNKNOWN" end;
+	# Go (issue 851): a vulnerability lists one range per release branch; only the interval holding the installed version counts.
+	# Returns the fixed version of that interval ("" if none), "-" when no interval holds the version (not affected).
+	# Non-Go ecosystems, or versions that are not plain numbers, keep the first fixed event.
+	def vk: ltrimstr("go") | sub("-.*$"; "") | split(".") | map(tonumber);
+	def ivs: [.affected[]?.ranges[]? | reduce (.events[]?) as $e ({cur: null, out: []};
+		if $e.introduced != null then .cur = $e.introduced
+		elif $e.fixed != null then .out += [{i: (.cur // "0"), f: $e.fixed}] | .cur = null
+		else . end) | (.out + (if .cur != null then [{i: .cur, f: ""}] else [] end))[]];
+	def firstfixed: [.affected[]?.ranges[]?.events[]?.fixed | select(. != null and ver)] | first // "";
+	def fixedof($eco; $ver): . as $v |
+		if ($eco == "Go") then
+			(try ([$v | ivs[] | select((.i | vk) <= ($ver | vk) and (.f == "" or ($ver | vk) < (.f | vk)))] as $m |
+				if ($v | ivs | length) == 0 then ($v | firstfixed) elif ($m | length) == 0 then "-" else ($m[0].f | if . == "" or ver then . else "" end) end)
+			catch ($v | firstfixed))
+		else ($v | firstfixed) end;
 	($deb[0] // {}) as $dt |
 	def deb($h): if $h.p.eco | ok("^Debian") then [$dt[$h.p.src // $h.p.name][$h.id | ltrimstr("DEBIAN-")]?] | first | if type == "object" then . else {} end else {} end;
 	if ($inv[0] | type) != "array" or ($osv[0].results | type) != "array" or ($osv[0].results | length) != ($inv[0] | length)
@@ -32,13 +47,13 @@ parse() {
 	([range(0; $inv[0] | length)] | map(. as $i | $inv[0][$i] as $p | ($osv[0].results[$i].vulns // [])[]? | {p: $p, id: .id})) as $hits |
 	{checked: $c,
 	 advisories: [$hits[] | select((.id | vid) and (.p.name | pkg) and (.p.version | ver)) | . as $h | select(deb($h).urgency != "unimportant") |
-		($vul[0][$h.id] // {}) as $v |
+		($vul[0][$h.id] // {}) as $v | ($v | fixedof($h.p.eco; $h.p.version)) as $fx0 | select($fx0 != "-") |
 		{id: $h.id, pkg: $h.p.name, version: $h.p.version,
 		 severity: ($v.database_specific.severity | sev |
 			if . != "UNKNOWN" then . else (deb($h) | .urgency | urg) end | if . == "UNKNOWN" and deb($h).nodsa == "Minor issue" then "LOW" else . end),
-		 fixed: ([$v.affected[]?.ranges[]?.events[]?.fixed | select(. != null and ver)] | first // "")} +
+		 fixed: $fx0} +
 		# apt packages: is the fixed version a candidate of apt here (issue 766)? Map "PKG FIXED" -> boolean from the caller.
-		(([$v.affected[]?.ranges[]?.events[]?.fixed | select(. != null and ver)] | first // "") as $fx |
+		($fx0 as $fx |
 		 if ($h.p.eco | ok("^Debian")) and $fx != "" and (($apt[0] // {})[$h.p.name + " " + $fx] | type) == "boolean"
 		 then {fixedAvailable: $apt[0][$h.p.name + " " + $fx]} else {} end) +
 		(if $h.p.via | ok("^[a-z0-9-]{1,30}$") then {via: $h.p.via} else {} end)],

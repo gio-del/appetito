@@ -200,3 +200,11 @@ device/edge/debian/hs-monitor --advisories-test "$t/s2" 2000000000000 > "$t/m2"
 [ "$(head -1 "$t/m2" | jq length)" = 1 ] && grep -q '9 avvisi di sicurezza' "$t/m2" && grep -q 'CVE-2026-106552.*CVE-2026-106560' "$t/m2" || { echo "FAIL: apt advisories not grouped"; exit 1; }
 [ "$(device/edge/debian/hs-monitor --advisories-test "$t/s3" 2000000000000 | head -1 | jq length)" = 9 ] || { echo "FAIL: available fix not a normal issue"; exit 1; }
 echo "ok: apt fixes not offered by apt"
+
+# Go ranges per release branch (issue 851): only the interval that holds the installed version counts.
+echo '[{"eco":"Go","name":"stdlib","version":"1.27.4"},{"eco":"Go","name":"stdlib","version":"1.26.3"}]' > "$t/ginv"
+echo '{"results":[{"vulns":[{"id":"GO-2026-7037"}]},{"vulns":[{"id":"GO-2026-7037"}]}]}' > "$t/gosv"
+echo '{"GO-2026-7037":{"affected":[{"ranges":[{"events":[{"introduced":"0"},{"fixed":"1.25.9"},{"introduced":"1.26.0-0"},{"fixed":"1.26.12"},{"introduced":"1.27.0-0"},{"fixed":"1.27.2"}]}]}]}}' > "$t/gvul"
+[ "$(device/edge/debian/hs-advisories --parse "$t/ginv" "$t/gosv" "$t/gvul" "$t/eol0" | jq -c '[.advisories[] | .version + ">" + .fixed]')" = '["1.26.3>1.26.12"]' ] ||
+	{ echo "FAIL: Go advisory must use the fixed of the installed branch and skip fixed branches"; exit 1; }
+echo "ok: Go advisories by release branch"
