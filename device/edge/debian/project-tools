@@ -34,7 +34,8 @@ fetch() {
 }
 mkdir -p "$ROOT/$name"
 chmod 755 "$ROOT" "$ROOT/$name"
-tmp=$(mktemp -d /tmp/project-tools.XXXXXX)
+# On disk, not in /tmp (a 1 GB tmpfs): unpacking Go needs hundreds of MB (issue 863).
+tmp=$(mktemp -d /var/tmp/project-tools.XXXXXX)
 trap 'chmod -R u+w "$tmp" 2> /dev/null; rm -rf "$tmp"' EXIT INT TERM
 chmod 755 "$tmp"
 # Validate every line first: a bad line stops the whole file.
