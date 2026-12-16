@@ -11,8 +11,8 @@
 # Upgrade = bump PIN_*, deploy. Usage: ntfy-setup [--enable]
 set -eu
 . "${HS_ENV_FILE:-/etc/home-server.env}"
-PIN_VERSION=2.38.3
-PIN_SHA256=43b9e0b7a841210d09cefdc75dd25f5419529cdfe2677c551c2e5b6420e03ed1 # ntfy_<v>_linux_arm64.tar.gz
+PIN_VERSION=2.38.4
+PIN_SHA256=1e381f852f231a08e6f989dc9a6c6450017bbc092bf53da4b915a4ee68a354a7 # ntfy_<v>_linux_arm64.tar.gz
 # Fixed uid below 1000 (Android drops the network of uids >= 10000): brain 900, sumisura 901, hs-build 902, library 903.
 NTFY_ID=904
 TOPIC=hs-edge
