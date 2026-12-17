@@ -3,6 +3,7 @@
 mail-digest | riepilogo non inviato nel weekend perché «Mail anche nel weekend» è spenta nelle Impostazioni | mail di una riga «Riepilogo sospeso» e riga in cima al primo riepilogo dopo il weekend (518)
 ops-auto | giri fermi per file non committati | notifica «ops-auto fermo» dopo 3 ore
 ops-auto | modifiche non sue messe nello stash a fine giro | notifica «Trovate a fine giro modifiche non sue»
+ops-auto | file non committati nella cartella dell'owner ripristinati perché già uguali a quelli del ramo che porta su main | riga «UNITO SU MAIN DAL SERVER» nella mail del mattino, con il git revert per tornare indietro (874)
 studio-calendar-sync | righe di calendario.md fuori formato (non diventano eventi) | riga «Calendario: riga N scartata» nella mail del mattino
 apps-idle | app di un Project nuovo spenta finché non la provi, app spenta perché non usata | riga «APP DEI PROGETTI» nella mail del mattino e pulsanti in Impostazioni
 studio-leetcode | risposte dell API con campi strani (slug non validi, invii precedenti alla data scelta) | riga «dropped» nel log del job; se l API fallisce il job va in errore e hs-monitor apre una issue

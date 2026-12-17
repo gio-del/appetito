@@ -25,6 +25,7 @@ pwd > "$HOME/cwd"; printf '%s\n' "$2" >> "$HOME/prompts"
 m=$(cat "$HOME/mode")
 case $m in
 commit | clash) echo "mine" >> "$HOME/home-server/owner.txt"; echo "work $(date +%s%N)" >> src.txt; git add -A; git commit -qm "200: work" ;;
+same) echo pin2 > src.txt; git add -A; git commit -qm "200: pin"; echo pin2 > "$HOME/home-server/src.txt" ;;
 leave) echo partial > wip.txt ;;
 err) echo partial > wip2.txt; exit 1 ;;
 esac
@@ -95,5 +96,15 @@ rc=0; "$H/bin/ops-auto" > /dev/null 2>&1 || rc=$?
 check "error 2: exits 1" "$rc" 1
 echo noop > "$H/mode"; rm -f "$ST/attempts/200"; run
 check "success clears the retry marker" "$([ -e "$ST/err-retry-200" ] && echo yes || echo no)" no
+
+# 7. the owner's folder holds, uncommitted, exactly what the branch brings (a pin bump left by app-upgrade, issue 874):
+# the file is restored and the fast-forward goes through; no hand-over
+git checkout -q -- src.txt 2>/dev/null || true
+echo same > "$H/mode"; rm -f "$ST/attempts/200"; run
+check "same content: commit on main" "$(git log --format=%s | grep -c '^200: pin$')" 1
+check "same content: main is the branch" "$(git rev-parse main)" "$(git rev-parse ops-auto/200)"
+check "same content: tree clean" "$(git status --porcelain -- src.txt)" ""
+check "same content: log" "$(grep -c 'già uguali al ramo' "$ST/ops-auto.log")" 1
+check "same content: told in the morning mail (log line with revert)" "$(grep -c 'git revert' "$ST/merged.log")" 1
 [ -z "${DBG:-}" ] || { tail -8 "$ST/ops-auto.log"; cat issues/open/200-x.md; }
 exit $fail
