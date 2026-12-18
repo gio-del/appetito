@@ -28,5 +28,13 @@ check "trend down" "$(jq -r .trend "$t/card.json")" "in calo"
 check "previous" "$(jq .previous.hitlWaiting "$t/card.json")" 2
 echo '{"counts":{"hitlUnanswered":2,"blockedUser":1}}' > "$t/sig.json"; run 2026-11-10
 check "mail line" "$(jq -r .mail "$t/card.json" | grep -c '^Attriti: 2 domande senza risposta')" 1
+echo '{"counts":{},"hitl":[{"issue":1,"step":"a","answered":false,"waitedDays":5,"open":true},{"issue":2,"step":"b","answered":false,"waitedDays":50,"open":true},{"issue":3,"step":"risposto","answered":true,"waitedDays":90,"open":true},{"issue":4,"step":"chiusa","answered":false,"waitedDays":80,"open":false},{"issue":5,"step":"c","answered":false,"waitedDays":20,"open":true},{"issue":6,"step":"d","answered":false,"waitedDays":10,"open":true}]}' > "$t/sig.json"; run 2026-11-10
+check "top count" "$(jq '.top | length' "$t/card.json")" 3
+check "top order" "$(jq -r '[.top[].issue] | join(",")' "$t/card.json")" "2,5,6"
+check "top fields" "$(jq -r '.top[0] | "\(.step) \(.waitedDays)"' "$t/card.json")" "b 50"
+LONG=$(printf 'x%.0s' $(seq 1 150))
+echo '{"counts":{},"hitl":[{"issue":12345,"step":"'"$LONG"'","answered":false,"waitedDays":123,"open":true}]}' > "$t/sig.json"; run 2026-11-10
+# the Monday mail line is "Da sbloccare: #N <step> (D giorni)": must stay under 100 characters
+check "line under 100" "$(jq -r '.top[0] | "Da sbloccare: #\(.issue) \(.step) (\(.waitedDays) giorni)" | length < 100' "$t/card.json")" true
 [ "$fail" = 0 ] && echo "attriti-card: ok"
 exit "$fail"

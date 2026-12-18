@@ -66,6 +66,7 @@ ops-auto-guard
 ops-auto-log
 ops-auto-model
 ops-auto-request
+ops-rc-watch
 ops-refresh
 ops-suggest
 ops-suggest-index

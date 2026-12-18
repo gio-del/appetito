@@ -46,7 +46,11 @@ const text = `${now.hitlWaiting} domande senza risposta${diff(now.hitlWaiting, p
   `attesa più lunga ${now.maxWaitDays} giorni${diff(now.maxWaitDays, prev && prev.maxWaitDays)}`;
 const trend = !prev ? '' : (now.hitlWaiting + now.blockedUser) < (prev.hitlWaiting + prev.blockedUser) ? 'in calo'
   : (now.hitlWaiting + now.blockedUser) > (prev.hitlWaiting + prev.blockedUser) ? 'in aumento' : 'stabile';
-const out = { updated: today, week: monday, ...now, previous: prev, trend, card: text + (trend ? ` · ${trend}` : ''), mail: 'Attriti: ' + text + '.' };
+// Issue 878: the (up to) 3 oldest unanswered questions of issues still open, for the Monday mail.
+const top = (s.hitl || []).filter(h => !h.answered && h.open !== false && h.waitedDays != null)
+  .sort((a, b) => b.waitedDays - a.waitedDays).slice(0, 3)
+  .map(h => ({ issue: h.issue, step: String(h.step || '').slice(0, 60), waitedDays: h.waitedDays }));
+const out = { updated: today, week: monday, ...now, top, previous: prev, trend, card: text + (trend ? ` · ${trend}` : ''), mail: 'Attriti: ' + text + '.' };
 const tmp = CARD + '.' + process.pid;
 fs.writeFileSync(tmp, JSON.stringify(out) + '\n');
 fs.renameSync(tmp, CARD);
